@@ -45,7 +45,7 @@ function bucketFor(categoryNames) {
 async function liveMenu() {
   const mId = merchantId();
   const [items, groups] = await Promise.all([
-    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CmodifierGroups&limit=1000`),
+    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CmodifierGroups%2Ctags%2CitemStock&limit=1000`),
     cloverFetch(`/v3/merchants/${mId}/modifier_groups?expand=modifiers&limit=200`)
   ]);
 
@@ -159,6 +159,35 @@ function matchDayToItem(day, items) {
   return { item: best.item, nameMismatch: !exact };
 }
 
+async function inventoryAudit() {
+  const mId = merchantId();
+  const [items, tags, cats] = await Promise.all([
+    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2Ctags%2CitemStock&limit=1000`),
+    cloverFetch(`/v3/merchants/${mId}/tags?expand=items&limit=200`),
+    cloverFetch(`/v3/merchants/${mId}/categories?limit=200`)
+  ]);
+  return {
+    itemCount: (items?.elements || []).length,
+    tags: (tags?.elements || []).map((t) => ({
+      id: t.id, name: t.name, showInReporting: t.showInReporting,
+      itemCount: (t.items?.elements || []).length
+    })),
+    categories: (cats?.elements || []).map((c) => ({ id: c.id, name: c.name, sortOrder: c.sortOrder })),
+    items: (items?.elements || []).map((i) => ({
+      id: i.id,
+      name: i.name,
+      price: centsToDollars(i.price || 0),
+      hidden: i.hidden === true,
+      available: i.available !== false,
+      deleted: i.deleted === true,
+      autoManage: i.autoManage === true,
+      stock: i.itemStock ? i.itemStock.quantity : null,
+      categories: (i.categories?.elements || []).map((c) => c.name),
+      tags: (i.tags?.elements || []).map((t) => t.name)
+    }))
+  };
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
@@ -166,6 +195,9 @@ export default async function handler(req, res) {
   }
 
   try {
+    if (req.query && req.query.audit && hasToken()) {
+      return res.status(200).json(await inventoryAudit());
+    }
     if (cache.payload && Date.now() - cache.at < CACHE_MS) {
       return res.status(200).json({ ...cache.payload, cached: true });
     }
