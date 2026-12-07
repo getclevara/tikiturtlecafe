@@ -1,0 +1,8 @@
+{
+  "name": "tikiturtlecafe",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "The Tiki Turtle Cafe website. Static pages plus Clover-backed ordering functions.",
+  "engines": { "node": ">=20" }
+}

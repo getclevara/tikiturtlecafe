@@ -1,0 +1,84 @@
+{
+  "note": "Single source of truth for the weekly plate specials. Prices are CASH prices, the same numbers printed on the board and shown on the home page. The ordering API adds the 4% card fee because every online order is a card payment. 'image' is an optional photo of that exact dish, served from assets/dishes/. Leave it empty rather than pointing at a different dish: an empty value falls back to a neutral cafe photo, which beats showing the wrong food.",
+  "cardFeeRate": 0.04,
+  "doleWhip": "Pineapple and Vanilla daily, plus a weekly flavor",
+  "servedFrom": "10:00",
+  "servedTo": "14:00",
+  "weeks": {
+    "2026-12-07": [
+      {
+        "day": 1,
+        "name": "Corn Chowder Bowl",
+        "note": "",
+        "price": 10,
+        "image": ""
+      },
+      {
+        "day": 2,
+        "name": "Carnitas Tacos",
+        "note": "with beans & rice",
+        "price": 15,
+        "image": ""
+      },
+      {
+        "day": 3,
+        "name": "Shoyu Chicken",
+        "note": "",
+        "price": 14,
+        "image": ""
+      },
+      {
+        "day": 4,
+        "name": "Burgers & Fries",
+        "note": "",
+        "price": 15,
+        "image": ""
+      },
+      {
+        "day": 5,
+        "name": "Pastele Stew",
+        "note": "",
+        "price": 14,
+        "image": ""
+      }
+    ]
+  },
+  "standing": [
+    {
+      "day": 1,
+      "name": "Loco Moco",
+      "note": "",
+      "price": 14,
+      "image": ""
+    },
+    {
+      "day": 2,
+      "name": "Tacos, Rice & Beans",
+      "note": "Taco Tuesday",
+      "price": 15,
+      "image": ""
+    },
+    {
+      "day": 3,
+      "name": "Pepper Pork",
+      "note": "",
+      "price": 14,
+      "image": ""
+    },
+    {
+      "day": 4,
+      "name": "Steak Bites & Mashed Potatoes",
+      "note": "",
+      "price": 15,
+      "image": ""
+    },
+    {
+      "day": 5,
+      "name": "Chicken Katsu",
+      "note": "",
+      "price": 15,
+      "image": ""
+    }
+  ],
+  "fallbackImage": "/IMG_0479.jpg"
+}

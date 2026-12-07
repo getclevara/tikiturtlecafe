@@ -1,0 +1,168 @@
+{
+  "source": "fixture",
+  "note": "Mirrors the live Clover online menu for The Tiki Turtle Cafe, captured 2026-12-07. Prices are card prices and already include the 4% card fee. Item ids are null on purpose: an order cannot be sent to Clover from fixture data.",
+  "currency": "USD",
+  "modifierGroups": {
+    "bread": {
+      "name": "Choice of bread",
+      "required": true,
+      "min": 1,
+      "max": 1,
+      "modifiers": [
+        { "id": null, "name": "White", "price": 0 },
+        { "id": null, "name": "Wheat", "price": 0 },
+        { "id": null, "name": "Sweet Bread", "price": 0 },
+        { "id": null, "name": "Sourdough", "price": 0 },
+        { "id": null, "name": "Spinach Wrap", "price": 0 }
+      ]
+    },
+    "deli-protein": {
+      "name": "Choice of protein",
+      "required": true,
+      "min": 1,
+      "max": 1,
+      "modifiers": [
+        { "id": null, "name": "Ham", "price": 0 },
+        { "id": null, "name": "Turkey", "price": 0 },
+        { "id": null, "name": "Tuna", "price": 0 }
+      ]
+    },
+    "toppings": {
+      "name": "Hold anything?",
+      "required": false,
+      "min": 0,
+      "max": 6,
+      "modifiers": [
+        { "id": null, "name": "No mayo", "price": 0 },
+        { "id": null, "name": "No Swiss", "price": 0 },
+        { "id": null, "name": "No lettuce", "price": 0 },
+        { "id": null, "name": "No tomato", "price": 0 },
+        { "id": null, "name": "No red onion", "price": 0 },
+        { "id": null, "name": "No sprouts", "price": 0 }
+      ]
+    },
+    "dressing": {
+      "name": "Choice of dressing",
+      "required": true,
+      "min": 1,
+      "max": 1,
+      "modifiers": [
+        { "id": null, "name": "Housemade Ranch", "price": 0 },
+        { "id": null, "name": "Italian", "price": 0 },
+        { "id": null, "name": "Onion Vinaigrette", "price": 0 },
+        { "id": null, "name": "Thousand Island", "price": 0 },
+        { "id": null, "name": "Jalapeno Cilantro", "price": 0 },
+        { "id": null, "name": "Dressing on the side", "price": 0 }
+      ]
+    },
+    "side": {
+      "name": "Add a side",
+      "required": false,
+      "min": 0,
+      "max": 1,
+      "modifiers": [
+        { "id": null, "name": "Chips", "price": 1.04 },
+        { "id": null, "name": "Pasta Salad", "price": 3.12 },
+        { "id": null, "name": "Scoop of Rice", "price": 1.04 },
+        { "id": null, "name": "Scoop of Mac Salad", "price": 3.12 }
+      ]
+    },
+    "dole-flavor": {
+      "name": "Pick your flavor",
+      "required": true,
+      "min": 1,
+      "max": 1,
+      "modifiers": [
+        { "id": null, "name": "Pineapple", "price": 0 },
+        { "id": null, "name": "Vanilla", "price": 0 },
+        { "id": null, "name": "Swirl", "price": 0 },
+        { "id": null, "name": "Flavor of the Week", "price": 0 }
+      ]
+    },
+    "fountain": {
+      "name": "Pick your drink",
+      "required": true,
+      "min": 1,
+      "max": 1,
+      "modifiers": [
+        { "id": null, "name": "Pepsi", "price": 0 },
+        { "id": null, "name": "Diet Pepsi", "price": 0 },
+        { "id": null, "name": "Root Beer", "price": 0 },
+        { "id": null, "name": "Orange Bang", "price": 0 },
+        { "id": null, "name": "Fruit Punch", "price": 0 },
+        { "id": null, "name": "Starry", "price": 0 }
+      ]
+    }
+  },
+  "categories": [
+    {
+      "id": "sandwiches",
+      "name": "Sandwiches & Wraps",
+      "blurb": "Built to order on bread baked for us, piled with Swiss, lettuce, tomato, red onion and sprouts.",
+      "image": "/Bbq Sandwhich.png",
+      "items": [
+        { "id": null, "name": "Deli Sandwich", "description": "Ham, turkey or tuna with mayo, Swiss cheese, lettuce, tomato, red onion and sprouts.", "price": 11.96, "available": true, "modifierGroups": ["deli-protein", "bread", "toppings", "side"] },
+        { "id": null, "name": "Chicken Salad with a Mac Nut Pesto", "description": "Chicken mix with mayo, pesto, mac nuts and celery. Swiss, lettuce, tomato, red onion and sprouts.", "price": 15.08, "available": true, "modifierGroups": ["bread", "toppings", "side"] },
+        { "id": null, "name": "Robert's Special", "description": "Albacore tuna mix with apples, pecans, dijon and apple cider vinegar. Swiss, lettuce, tomato and sprouts.", "price": 15.08, "available": true, "modifierGroups": ["bread", "toppings", "side"] },
+        { "id": null, "name": "Chicken Bacon Ranch", "description": "Chicken, fresh bacon, housemade ranch, Swiss cheese, lettuce, tomato, red onion and sprouts.", "price": 14.56, "available": true, "modifierGroups": ["bread", "toppings", "side"] },
+        { "id": null, "name": "Hot Dog", "description": "All beef hot dog on a fresh bun.", "price": 5.72, "available": false, "modifierGroups": ["side"] }
+      ]
+    },
+    {
+      "id": "salads",
+      "name": "Salads",
+      "blurb": "Lettuce, tomato, red onion, sprouts, bell pepper, apple, purple cabbage, carrot, cucumber and housemade sourdough croutons.",
+      "image": "/IMG_2858.jpg",
+      "items": [
+        { "id": null, "name": "Chef's Salad", "description": "Ham, turkey, bacon and Swiss cheese over fresh greens.", "price": 15.6, "available": true, "modifierGroups": ["dressing"] },
+        { "id": null, "name": "Chicken Mac Nut Pesto Salad", "description": "Chicken mix with mayo, pesto, mac nuts and celery over fresh greens.", "price": 15.6, "available": true, "modifierGroups": ["dressing"] },
+        { "id": null, "name": "Robert Special Salad", "description": "Albacore tuna mix with apples, pecans, dijon and apple cider vinegar.", "price": 15.6, "available": true, "modifierGroups": ["dressing"] },
+        { "id": null, "name": "Chicken Bacon Ranch Salad", "description": "Chicken and bacon with housemade ranch over fresh greens.", "price": 14.56, "available": true, "modifierGroups": ["dressing"] }
+      ]
+    },
+    {
+      "id": "treats",
+      "name": "Dole Whip & Desserts",
+      "blurb": "Pineapple and vanilla spinning every day, plus a new flavor of the week.",
+      "image": "/IMG_7841_3.jpg",
+      "items": [
+        { "id": null, "name": "Dole Soft Serve Cup", "description": "The iconic Hawaiian treat, served in a cup.", "price": 6.24, "available": true, "modifierGroups": ["dole-flavor"] },
+        { "id": null, "name": "Dole Soft Serve Cone", "description": "The iconic Hawaiian treat, served on a cone.", "price": 6.24, "available": true, "modifierGroups": ["dole-flavor"] },
+        { "id": null, "name": "Float", "description": "Soft serve floating in your choice of fountain drink.", "price": 5.2, "available": true, "modifierGroups": ["fountain", "dole-flavor"] }
+      ]
+    },
+    {
+      "id": "smoothies",
+      "name": "Smoothies",
+      "blurb": "Every smoothie is made with our soft serve.",
+      "image": "/IMG_7753.jpg",
+      "items": [
+        { "id": null, "name": "Mango Pineapple", "description": "Mango, pineapple, almond milk, mango nectar, honey and pineapple soft serve.", "price": 7.8, "available": false, "modifierGroups": [] },
+        { "id": null, "name": "Tropical Smoothie", "description": "Ask the crew what is blending today.", "price": 7.8, "available": false, "modifierGroups": [] }
+      ]
+    },
+    {
+      "id": "drinks",
+      "name": "Drinks",
+      "blurb": "",
+      "image": "",
+      "items": [
+        { "id": null, "name": "Fountain Drink", "description": "Pepsi, Diet Pepsi, Root Beer, Orange Bang, Fruit Punch or Starry.", "price": 2.08, "available": true, "modifierGroups": ["fountain"] },
+        { "id": null, "name": "Hot Coffee", "description": "", "price": 3.38, "available": true, "modifierGroups": [] },
+        { "id": null, "name": "Water Bottle", "description": "", "price": 1.04, "available": true, "modifierGroups": [] }
+      ]
+    },
+    {
+      "id": "sides",
+      "name": "Sides",
+      "blurb": "",
+      "image": "",
+      "items": [
+        { "id": null, "name": "Chips", "description": "", "price": 1.04, "available": true, "modifierGroups": [] },
+        { "id": null, "name": "Pasta Salad", "description": "", "price": 3.12, "available": true, "modifierGroups": [] },
+        { "id": null, "name": "Scoop of Rice", "description": "", "price": 1.04, "available": true, "modifierGroups": [] },
+        { "id": null, "name": "Scoop of Mac Salad", "description": "", "price": 3.12, "available": true, "modifierGroups": [] }
+      ]
+    }
+  ]
+}

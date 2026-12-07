@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0d5c72">
+<title>Order Pickup &middot; The Tiki Turtle Cafe</title>
+<link rel="icon" href="/favicon-32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ocean-deep:#0d5c72; --ocean-mid:#0e8ca0; --ocean-bright:#12b5c4; --ocean-light:#a8dce5;
+  --sand:#f7f3ed; --sand-warm:#fff8f0; --coral:#e8553c; --coral-light:#ff7b7b;
+  --sunset:#f59e42; --sunset-light:#ffc178; --hibiscus:#d64d7a;
+  --cream:#fffcf7; --text-dark:#1a3a4a; --text-mute:#5c7a88; --line:rgba(13,92,114,.12);
+  --bar-h:66px;
+  --radius:18px;
+  --shadow-sm:0 2px 10px rgba(13,92,114,.07);
+  --shadow-md:0 10px 30px rgba(13,92,114,.12);
+  --shadow-lg:0 24px 60px rgba(13,92,114,.22);
+  --ease:cubic-bezier(.22,.8,.3,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  font-family:'DM Sans',system-ui,sans-serif; color:var(--text-dark);
+  background:var(--sand);
+  background-image:
+    radial-gradient(900px 500px at 8% -5%, rgba(18,181,196,.16), transparent 60%),
+    radial-gradient(700px 480px at 100% 0%, rgba(245,158,66,.16), transparent 62%),
+    radial-gradient(800px 600px at 50% 110%, rgba(214,77,122,.08), transparent 60%);
+  background-attachment:fixed;
+  -webkit-font-smoothing:antialiased;
+  padding-bottom:env(safe-area-inset-bottom);
+}
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.3;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.38'/%3E%3C/svg%3E");
+}
+h1,h2,h3,.display{font-family:'Playfair Display',Georgia,serif;font-weight:600;letter-spacing:-.01em}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--ocean-bright);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1140px;margin:0 auto;padding:0 clamp(1rem,4vw,2rem);position:relative;z-index:1}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- top bar ---------- */
+.bar{
+  position:sticky;top:0;z-index:60;height:var(--bar-h);
+  background:rgba(255,252,247,.88);backdrop-filter:blur(14px) saturate(1.3);
+  border-bottom:1px solid var(--line);
+}
+.bar-in{height:100%;display:flex;align-items:center;gap:.9rem}
+.brand{display:flex;align-items:center;gap:.6rem;text-decoration:none;min-width:0}
+.brand img{width:38px;height:38px;object-fit:contain;flex:none}
+.brand b{font-family:'Playfair Display',serif;font-size:1.02rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand .sub{display:block;font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;color:var(--ocean-mid);font-weight:600}
+.bar-sp{flex:1}
+.pill{
+  display:inline-flex;align-items:center;gap:.42rem;font-size:.78rem;font-weight:600;
+  padding:.42rem .78rem;border-radius:999px;white-space:nowrap;
+}
+.pill.open{background:rgba(18,181,196,.14);color:var(--ocean-deep)}
+.pill.shut{background:rgba(232,85,60,.12);color:#b2341f}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.pill.open .dot{box-shadow:0 0 0 0 rgba(18,181,196,.6);animation:ping 2.4s var(--ease) infinite}
+.st-short{display:none}
+.brand .nm-short{display:none}
+@keyframes ping{70%{box-shadow:0 0 0 9px rgba(18,181,196,0)}100%{box-shadow:0 0 0 0 rgba(18,181,196,0)}}
+.cart-btn{
+  position:relative;display:inline-flex;align-items:center;gap:.5rem;
+  background:var(--ocean-deep);color:#fff;padding:.6rem 1.05rem;border-radius:999px;
+  font-weight:600;font-size:.88rem;transition:transform .18s var(--ease),box-shadow .18s var(--ease),background .18s;
+  box-shadow:0 4px 14px rgba(13,92,114,.28)
+}
+.cart-btn:hover{transform:translateY(-1px);background:var(--ocean-mid);box-shadow:0 8px 22px rgba(13,92,114,.32)}
+.cart-btn:active{transform:translateY(0)}
+.cart-count{
+  background:var(--coral);min-width:21px;height:21px;border-radius:999px;
+  display:grid;place-items:center;font-size:.72rem;padding:0 .35rem;font-weight:700
+}
+
+/* ---------- notice ---------- */
+.notice{
+  background:linear-gradient(100deg,rgba(245,158,66,.18),rgba(214,77,122,.12));
+  border-bottom:1px solid rgba(245,158,66,.3);font-size:.84rem;padding:.6rem 0;color:#7a4a12
+}
+.notice b{font-weight:700}
+
+/* ---------- hero: today's plate ---------- */
+.hero{padding:clamp(2rem,5vw,3.6rem) 0 1rem}
+.plate{
+  position:relative;display:grid;grid-template-columns:1.15fr .85fr;gap:0;
+  border-radius:28px;overflow:hidden;background:var(--ocean-deep);color:#fff;
+  box-shadow:var(--shadow-lg)
+}
+.plate-copy{padding:clamp(1.6rem,3.6vw,2.8rem);display:flex;flex-direction:column;justify-content:center;position:relative;z-index:2}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:.5rem;align-self:flex-start;
+  font-size:.7rem;letter-spacing:.2em;text-transform:uppercase;font-weight:700;
+  color:var(--sunset-light);margin-bottom:.9rem
+}
+.eyebrow::before{content:'';width:26px;height:2px;background:var(--sunset);border-radius:2px}
+.plate h1{font-size:clamp(2rem,5.2vw,3.3rem);line-height:1.04;margin-bottom:.5rem}
+.plate .sub{color:var(--ocean-light);font-size:1rem;margin-bottom:1.4rem;max-width:34ch}
+.plate-foot{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.price-big{font-family:'Playfair Display',serif;font-size:2.1rem;font-weight:600;line-height:1}
+.price-big small{font-size:.8rem;font-family:'DM Sans',sans-serif;color:var(--ocean-light);display:block;font-weight:400;margin-top:.25rem}
+.plate-art{position:relative;min-height:230px;background:#07485a}
+.plate-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 60%;opacity:.92}
+.plate-art::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,var(--ocean-deep) 2%,rgba(13,92,114,.5) 38%,transparent 72%)}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:.55rem;
+  padding:.85rem 1.5rem;border-radius:999px;font-weight:600;font-size:.95rem;
+  transition:transform .18s var(--ease),box-shadow .18s var(--ease),background .18s,opacity .18s
+}
+.btn-coral{background:var(--coral);color:#fff;box-shadow:0 6px 20px rgba(232,85,60,.4)}
+.btn-coral:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(232,85,60,.46)}
+.btn-coral:active{transform:translateY(0)}
+.btn-ghost{border:1.5px solid rgba(255,255,255,.4);color:#fff}
+.btn-ghost:hover{background:rgba(255,255,255,.1)}
+.btn[disabled]{opacity:.5;cursor:not-allowed;transform:none!important;box-shadow:none}
+.btn-full{width:100%;padding:1rem}
+
+/* week rail */
+.rail{display:flex;gap:.6rem;margin-top:1.1rem;overflow-x:auto;padding-bottom:.4rem;scrollbar-width:none}
+.rail::-webkit-scrollbar{display:none}
+.rail-day{
+  flex:none;min-width:128px;background:var(--cream);border:1px solid var(--line);
+  border-radius:14px;padding:.72rem .85rem;box-shadow:var(--shadow-sm);
+  transition:transform .18s var(--ease),box-shadow .18s var(--ease)
+}
+.rail-day:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
+.rail-day.now{border-color:var(--coral);box-shadow:0 0 0 2px rgba(232,85,60,.18),var(--shadow-md)}
+.rail-day .d{font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--ocean-mid)}
+.rail-day.now .d{color:var(--coral)}
+.rail-day .n{font-size:.9rem;font-weight:600;margin:.22rem 0 .3rem;line-height:1.2}
+.rail-day .p{font-size:.82rem;color:var(--text-mute);font-weight:600}
+
+/* ---------- category nav ---------- */
+.catnav{position:sticky;top:var(--bar-h);z-index:50;background:rgba(247,243,237,.9);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);margin-top:1.6rem}
+.catnav-in{display:flex;gap:.5rem;overflow-x:auto;padding:.7rem 0;scrollbar-width:none}
+.catnav-in::-webkit-scrollbar{display:none}
+.chip{
+  flex:none;padding:.5rem 1rem;border-radius:999px;font-size:.85rem;font-weight:600;
+  background:var(--cream);border:1px solid var(--line);color:var(--text-mute);
+  transition:background .18s,color .18s,border-color .18s,transform .18s var(--ease);white-space:nowrap
+}
+.chip:hover{transform:translateY(-1px);color:var(--ocean-deep)}
+.chip[aria-current="true"]{background:var(--ocean-deep);color:#fff;border-color:var(--ocean-deep)}
+
+/* ---------- menu ---------- */
+.cat{padding:clamp(2rem,4vw,3rem) 0 .5rem;scroll-margin-top:calc(var(--bar-h) + 58px)}
+.cat-head{display:flex;align-items:flex-end;gap:1.2rem;margin-bottom:1.3rem;flex-wrap:wrap}
+.cat-head h2{font-size:clamp(1.5rem,3.4vw,2.1rem)}
+.cat-head p{color:var(--text-mute);font-size:.9rem;max-width:52ch;flex:1;min-width:220px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(282px,1fr));gap:1rem}
+.card{
+  position:relative;text-align:left;width:100%;background:var(--cream);border:1px solid var(--line);
+  border-radius:var(--radius);padding:1.15rem 1.2rem;box-shadow:var(--shadow-sm);
+  display:flex;flex-direction:column;gap:.45rem;
+  transition:transform .2s var(--ease),box-shadow .2s var(--ease),border-color .2s
+}
+.card:hover{transform:translateY(-3px);box-shadow:var(--shadow-md);border-color:rgba(18,181,196,.4)}
+.card:active{transform:translateY(-1px)}
+.card-top{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start}
+.card h3{font-size:1.05rem;line-height:1.25;font-family:'DM Sans',sans-serif;font-weight:600}
+.card .p{font-weight:700;color:var(--ocean-deep);white-space:nowrap;font-size:.98rem}
+.card .desc{font-size:.85rem;color:var(--text-mute);line-height:1.5}
+.card .add{
+  margin-top:auto;padding-top:.5rem;font-size:.82rem;font-weight:700;color:var(--coral);
+  display:inline-flex;align-items:center;gap:.35rem;opacity:0;transform:translateY(4px);
+  transition:opacity .2s var(--ease),transform .2s var(--ease)
+}
+.card:hover .add,.card:focus-visible .add{opacity:1;transform:translateY(0)}
+.card.out{opacity:.52;cursor:not-allowed}
+.card.out:hover{transform:none;box-shadow:var(--shadow-sm);border-color:var(--line)}
+.tag-out{
+  align-self:flex-start;font-size:.66rem;letter-spacing:.12em;text-transform:uppercase;font-weight:700;
+  background:rgba(26,58,74,.1);color:var(--text-mute);padding:.25rem .55rem;border-radius:999px
+}
+
+/* reveal */
+.rv{opacity:0;transform:translateY(14px)}
+.rv.in{opacity:1;transform:none;transition:opacity .5s var(--ease),transform .5s var(--ease)}
+
+/* ---------- scrim, sheet, drawer ---------- */
+.scrim{position:fixed;inset:0;background:rgba(10,40,52,.5);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .28s var(--ease);z-index:70}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet,.drawer{position:fixed;z-index:80;background:var(--cream);display:flex;flex-direction:column}
+.sheet{
+  left:50%;top:50%;transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;
+  width:min(520px,calc(100vw - 2rem));max-height:min(86vh,760px);border-radius:24px;box-shadow:var(--shadow-lg);
+  transition:opacity .26s var(--ease),transform .26s var(--ease)
+}
+.sheet.on{opacity:1;transform:translate(-50%,-50%) scale(1);pointer-events:auto}
+.drawer{
+  top:0;right:0;height:100dvh;width:min(430px,100vw);transform:translateX(102%);
+  box-shadow:var(--shadow-lg);transition:transform .32s var(--ease)
+}
+.drawer.on{transform:translateX(0)}
+.sheet-head,.drawer-head{
+  padding:1.2rem 1.35rem;border-bottom:1px solid var(--line);display:flex;
+  justify-content:space-between;align-items:flex-start;gap:1rem;flex:none
+}
+.sheet-head h2,.drawer-head h2{font-size:1.3rem}
+.sheet-head .p{color:var(--ocean-deep);font-weight:700;margin-top:.2rem}
+.sheet-head .desc{font-size:.84rem;color:var(--text-mute);margin-top:.3rem;line-height:1.5}
+.x{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;background:rgba(26,58,74,.07);transition:background .18s}
+.x:hover{background:rgba(26,58,74,.14)}
+.sheet-body,.drawer-body{padding:1.1rem 1.35rem;overflow-y:auto;flex:1;overscroll-behavior:contain}
+.sheet-foot,.drawer-foot{padding:1.1rem 1.35rem;border-top:1px solid var(--line);flex:none;background:var(--sand-warm)}
+
+/* modifier groups */
+.mg{margin-bottom:1.3rem}
+.mg-head{display:flex;align-items:baseline;gap:.6rem;margin-bottom:.55rem}
+.mg-head h3{font-family:'DM Sans',sans-serif;font-size:.94rem;font-weight:700}
+.req{font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--coral)}
+.opt{font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--text-mute)}
+.opts{display:flex;flex-direction:column;gap:.4rem}
+.opt-row{
+  display:flex;align-items:center;gap:.7rem;padding:.62rem .8rem;border-radius:12px;
+  border:1.5px solid var(--line);background:#fff;transition:border-color .16s,background .16s;text-align:left;width:100%
+}
+.opt-row:hover{border-color:var(--ocean-light);background:var(--sand-warm)}
+.opt-row[aria-pressed="true"]{border-color:var(--ocean-bright);background:rgba(18,181,196,.09)}
+.tick{width:19px;height:19px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;transition:border-color .16s,background .16s}
+.opt-row[aria-pressed="true"] .tick{border-color:var(--ocean-bright);background:var(--ocean-bright)}
+.tick svg{opacity:0;transition:opacity .16s}
+.opt-row[aria-pressed="true"] .tick svg{opacity:1}
+.opt-row .nm{flex:1;font-size:.9rem;font-weight:500}
+.opt-row .up{font-size:.82rem;color:var(--ocean-mid);font-weight:600}
+.field{width:100%;padding:.72rem .85rem;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-size:.9rem;transition:border-color .16s}
+.field:focus{border-color:var(--ocean-bright);outline:none}
+label.lb{display:block;font-size:.8rem;font-weight:700;margin-bottom:.4rem}
+.qty{display:flex;align-items:center;gap:.9rem}
+.qstep{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line);background:#fff;display:grid;place-items:center;font-size:1.25rem;font-weight:600;transition:border-color .16s,background .16s}
+.qstep:hover{border-color:var(--ocean-bright);background:var(--sand-warm)}
+.qnum{font-size:1.1rem;font-weight:700;min-width:26px;text-align:center}
+
+/* cart lines */
+.line{display:flex;gap:.85rem;padding:.9rem 0;border-bottom:1px solid var(--line)}
+.line:last-child{border-bottom:0}
+.line .q{
+  width:30px;height:30px;border-radius:9px;background:var(--ocean-deep);color:#fff;
+  display:grid;place-items:center;font-size:.82rem;font-weight:700;flex:none
+}
+.line .mid{flex:1;min-width:0}
+.line .nm{font-weight:600;font-size:.92rem;line-height:1.3}
+.line .mods{font-size:.78rem;color:var(--text-mute);margin-top:.22rem;line-height:1.45}
+.line .rm{font-size:.76rem;color:var(--coral);font-weight:700;margin-top:.35rem}
+.line .rm:hover{text-decoration:underline}
+.line .lp{font-weight:700;font-size:.92rem;white-space:nowrap}
+.totals{margin-top:1.1rem;padding-top:.9rem;border-top:2px solid var(--line);display:flex;flex-direction:column;gap:.45rem}
+.trow{display:flex;justify-content:space-between;font-size:.88rem;color:var(--text-mute)}
+.trow.big{font-size:1.14rem;font-weight:700;color:var(--text-dark);font-family:'Playfair Display',serif;margin-top:.25rem}
+.empty{text-align:center;padding:3rem 1rem;color:var(--text-mute)}
+.empty svg{opacity:.3;margin-bottom:.9rem}
+.fineprint{font-size:.76rem;color:var(--text-mute);line-height:1.5;margin-top:.7rem}
+.err{background:rgba(232,85,60,.1);border:1px solid rgba(232,85,60,.3);color:#9c2d17;padding:.75rem .9rem;border-radius:12px;font-size:.85rem;margin-bottom:.9rem}
+.ok{text-align:center;padding:2.4rem 1.2rem}
+.ok .ring{width:72px;height:72px;border-radius:50%;background:rgba(18,181,196,.14);display:grid;place-items:center;margin:0 auto 1.1rem;color:var(--ocean-mid)}
+.ok h2{font-size:1.6rem;margin-bottom:.5rem}
+.ok p{color:var(--text-mute);font-size:.92rem;line-height:1.6}
+
+/* skeleton */
+.sk{background:linear-gradient(90deg,rgba(13,92,114,.06),rgba(13,92,114,.12),rgba(13,92,114,.06));background-size:200% 100%;animation:sh 1.3s linear infinite;border-radius:var(--radius);height:132px}
+@keyframes sh{to{background-position:-200% 0}}
+
+footer{padding:3rem 0 4rem;text-align:center;color:var(--text-mute);font-size:.82rem;line-height:1.7}
+footer a{color:var(--ocean-mid);font-weight:600}
+
+@media(max-width:820px){
+  .plate{grid-template-columns:1fr}
+  .plate-art{min-height:215px;order:-1}
+  .plate-art::after{background:linear-gradient(180deg,rgba(13,92,114,.1),var(--ocean-deep) 94%)}
+  .brand .sub{display:none}
+  .st-long{display:none}
+  .st-short{display:inline}
+  /* At phone width the logo is the brand mark. Forcing the name in just
+     truncates it to nonsense next to the status pill and the cart. */
+  .brand b{display:none}
+  .brand img{width:42px;height:42px}
+  .pill{padding:.42rem .7rem}
+  .sheet{bottom:0;top:auto;left:0;transform:translateY(100%);width:100vw;max-width:none;border-radius:24px 24px 0 0;max-height:90dvh}
+  .sheet.on{transform:translateY(0)}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  .rv{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="brand" href="/">
+      <img src="/tiki-logo.png" alt="">
+      <b><span class="nm-long">The Tiki Turtle Cafe</span><span class="nm-short">Order pickup</span><span class="sub">Order pickup</span></b>
+    </a>
+    <div class="bar-sp"></div>
+    <span class="pill" id="status" hidden><span class="dot"></span><span class="st-long" id="statusText"></span><span class="st-short" id="statusShort"></span></span>
+    <button class="cart-btn" id="cartBtn" aria-haspopup="dialog">
+      <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+      <span>Order</span>
+      <span class="cart-count" id="cartCount">0</span>
+    </button>
+  </div>
+</header>
+
+<div class="notice" id="previewNotice" hidden>
+  <div class="wrap"><b>Preview mode.</b> <span id="previewText">This menu is not connected to the register yet, so orders cannot be sent.</span></div>
+</div>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div class="plate" id="plate">
+        <div class="plate-copy">
+          <span class="eyebrow" id="plateEyebrow">Today's plate</span>
+          <h1 id="plateName">Loading the kitchen...</h1>
+          <p class="sub" id="plateSub"></p>
+          <div class="plate-foot">
+            <div class="price-big" id="platePrice"></div>
+            <button class="btn btn-coral" id="plateAdd" hidden></button>
+          </div>
+        </div>
+        <div class="plate-art"><img src="/IMG_9633.jpg" alt="" loading="eager"></div>
+      </div>
+      <div class="rail" id="rail" aria-label="This week's plate specials"></div>
+    </div>
+  </section>
+
+  <nav class="catnav" aria-label="Menu sections"><div class="wrap catnav-in" id="catnav"></div></nav>
+
+  <div class="wrap" id="menu">
+    <div class="cat"><div class="grid"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div></div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>The Tiki Turtle Cafe &middot; 1099 Waianuenue Ave, Hilo, HI 96720 &middot; <a href="tel:+18089358534">(808) 935-8534</a></p>
+    <p>Monday to Friday, 10 AM to 2 PM. Pickup from 10:30 AM. <a href="/">Back to the main site</a></p>
+  </div>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetName" hidden>
+  <div class="sheet-head">
+    <div>
+      <h2 id="sheetName"></h2>
+      <div class="p" id="sheetPrice"></div>
+      <p class="desc" id="sheetDesc"></p>
+    </div>
+    <button class="x" id="sheetClose" aria-label="Close"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
+  <div class="sheet-foot">
+    <div class="qty" style="margin-bottom:.9rem">
+      <button class="qstep" id="qMinus" aria-label="One fewer">&minus;</button>
+      <span class="qnum" id="qNum" aria-live="polite">1</span>
+      <button class="qstep" id="qPlus" aria-label="One more">+</button>
+      <div style="flex:1"></div>
+    </div>
+    <button class="btn btn-coral btn-full" id="sheetAdd">Add to order</button>
+  </div>
+</div>
+
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
+  <div class="drawer-head">
+    <h2 id="drawerTitle">Your order</h2>
+    <button class="x" id="drawerClose" aria-label="Close"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-foot" id="drawerFoot" hidden>
+    <button class="btn btn-coral btn-full" id="placeBtn">Place pickup order</button>
+    <p class="fineprint" id="payNote">Pay when you pick up. We will text you when it is ready.</p>
+  </div>
+</aside>
+
+<script>
+(function(){
+  'use strict';
+
+  var TZ = 'Pacific/Honolulu';
+  var PREP_MIN = 20;              // kitchen needs 20 minutes, minimum, always
+  var FIRST_SLOT = 10*60 + 30;    // nothing is handed over before 10:30
+  var LAST_SLOT  = 13*60 + 50;    // last pickup before the 2 PM close
+  var DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+
+  var state = { menu:null, cart:[], sheetItem:null, sheetQty:1, sheetPick:{}, lastFocus:null, sent:false };
+
+  var $ = function(id){ return document.getElementById(id); };
+  var money = function(n){ return '$' + (Math.round(n*100)/100).toFixed(2); };
+  var esc = function(s){ var d=document.createElement('div'); d.textContent = s==null?'':String(s); return d.innerHTML; };
+
+  /* ---------- Hilo clock. The cafe's hours are the cafe's hours, whatever
+     time zone the phone happens to be in. ---------- */
+  function hiloNow(){
+    var p = new Intl.DateTimeFormat('en-US',{timeZone:TZ,weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());
+    var g = {}; p.forEach(function(x){ g[x.type]=x.value; });
+    var idx = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(g.weekday);
+    return { dow: idx, minutes: parseInt(g.hour,10)*60 + parseInt(g.minute,10) };
+  }
+  function hoursToday(){
+    var n = hiloNow();
+    if (n.dow === 0 || n.dow === 6) return null;
+    return { open: 10*60, close: 14*60 };
+  }
+  function isOpen(){
+    var h = hoursToday(); if (!h) return false;
+    var n = hiloNow();
+    return n.minutes < h.close - PREP_MIN;
+  }
+  function fmtMin(m){
+    var hh = Math.floor(m/60), mm = m%60, ap = hh>=12?'PM':'AM', h12 = hh%12===0?12:hh%12;
+    return h12 + ':' + String(mm).padStart(2,'0') + ' ' + ap;
+  }
+  // Slots for a specific pickup day. Today starts after the prep time; any
+  // future day opens the whole service window.
+  function pickupSlots(day){
+    if (!day) return [];
+    var first = FIRST_SLOT;
+    if (day.isToday){
+      var n = hiloNow();
+      first = Math.max(FIRST_SLOT, Math.ceil((n.minutes + PREP_MIN)/10)*10);
+    }
+    var out = [];
+    for (var m = first; m <= LAST_SLOT; m += 10) out.push(m);
+    return out;
+  }
+  // Ordering ahead is always allowed inside the window. Only same day ordering
+  // is gated on the cafe actually being open with time left to cook.
+  function canOrderFor(day){
+    if (!day) return false;
+    if (!day.isToday) return true;
+    return pickupSlots(day).length > 0;
+  }
+  function paintStatus(){
+    var el = $('status'), tx = $('statusText');
+    el.hidden = false;
+    if (isOpen()){
+      el.className = 'pill open';
+      tx.textContent = 'Open until ' + fmtMin(14*60);
+      $('statusShort').textContent = 'Open';
+    } else {
+      el.className = 'pill shut';
+      var h = hoursToday();
+      tx.textContent = h ? 'Closed for today' : 'Closed weekends';
+      $('statusShort').textContent = 'Closed';
+    }
+  }
+
+  /* ---------- load ---------- */
+  fetch('/api/menu', { headers:{Accept:'application/json'} })
+    .then(function(r){ if(!r.ok) throw new Error('menu'); return r.json(); })
+    .then(function(data){
+      state.menu = data;
+      paintStatus();
+      paintPlate();
+      paintMenu();
+      if (!data.ordering){
+        $('previewNotice').hidden = false;
+        if (data.degraded) $('previewText').textContent = 'The register did not answer, so this is the last known menu. Please call the cafe to order.';
+      }
+    })
+    .catch(function(){
+      $('menu').innerHTML = '<div class="empty"><p>We could not load the menu right now.</p><p style="margin-top:.6rem">Please call us at <a href="tel:+18089358534" style="color:var(--ocean-mid);font-weight:700">(808) 935-8534</a>.</p></div>';
+      paintStatus();
+    });
+
+  /* ---------- today's plate ---------- */
+  function findItemByName(name){
+    if (!state.menu) return null;
+    var want = String(name).toLowerCase().replace(/[^a-z0-9]/g,'');
+    var hit = null;
+    state.menu.categories.forEach(function(c){
+      c.items.forEach(function(it){
+        if (hit || !it.id) return;
+        var have = String(it.name).toLowerCase().replace(/[^a-z0-9]/g,'');
+        if (have === want || have.indexOf(want) > -1 || want.indexOf(have) > -1) hit = it;
+      });
+    });
+    return hit;
+  }
+
+  function paintPlate(){
+    var sp = state.menu && state.menu.special;
+    if (!sp || !sp.days.length) return;
+    if (!state.day) state.day = sp.days[0];
+    var day = state.day;
+
+    $('plateEyebrow').textContent = day.isToday
+      ? 'Today\u2019s plate \u00b7 ' + day.dayName
+      : day.dayName + ', ' + day.dateLabel;
+    $('plateName').textContent = day.name;
+
+    var line = day.note ? day.note.charAt(0).toUpperCase() + day.note.slice(1) + '. ' : '';
+    line += day.isToday ? 'Served hot until 2 PM, while it lasts.' : 'Pick it up any time from 10:30 AM to 2 PM.';
+    if (!day.posted) line += ' This week\u2019s board is not up yet, so the plate may change.';
+    $('plateSub').textContent = line;
+
+    $('platePrice').innerHTML = money(day.price) + '<small>' + money(day.cashPrice) + ' cash at the counter</small>';
+
+    // Only ever show a photo of the dish being sold. With no photo of its own
+    // the hero falls back to a cafe shot, never to a different plate.
+    var art = document.querySelector('.plate-art img');
+    if (art){
+      var src = day.image || '/IMG_0479.jpg';
+      if (art.getAttribute('src') !== src) art.setAttribute('src', encodeURI(src));
+      art.alt = day.image ? day.name : '';
+    }
+
+    var match = findItemByName(day.name);
+    var btn = $('plateAdd');
+    btn.hidden = false;
+    if (match && state.menu.ordering && canOrderFor(day)){
+      btn.className = 'btn btn-coral';
+      btn.textContent = day.isToday ? 'Add to order' : 'Pre-order this plate';
+      btn.onclick = function(){ openSheet(match); };
+    } else {
+      btn.className = 'btn btn-ghost';
+      btn.textContent = 'See the full menu';
+      btn.onclick = function(){ document.getElementById('menu').scrollIntoView({behavior:'smooth'}); };
+    }
+
+    paintRail();
+  }
+
+  function paintRail(){
+    var sp = state.menu.special;
+    $('rail').innerHTML = sp.days.map(function(d, i){
+      var on = state.day && state.day.date === d.date;
+      return '<button type="button" class="rail-day' + (on ? ' now' : '') + '" data-day="' + i + '" aria-pressed="' + on + '">' +
+        '<div class="d">' + (d.isToday ? 'Today' : d.dayName.slice(0,3) + ' ' + d.dateLabel) + '</div>' +
+        '<div class="n">' + esc(d.name) + '</div>' +
+        '<div class="p">' + money(d.price) + (d.posted ? '' : ' \u00b7 usual plate') + '</div></button>';
+    }).join('');
+  }
+
+  // Changing the day keeps the cart: the whole order moves to that pickup day.
+  function selectDay(i){
+    var sp = state.menu.special;
+    if (!sp.days[i]) return;
+    state.day = sp.days[i];
+    paintPlate();
+    if (!$('drawer').hidden) paintCart();
+  }
+
+  $('rail').addEventListener('click', function(ev){
+    var b = ev.target.closest('[data-day]');
+    if (b) selectDay(parseInt(b.dataset.day, 10));
+  });
+
+  /* ---------- menu ---------- */
+  function paintMenu(){
+    var cats = state.menu.categories.filter(function(c){ return c.items.length; });
+
+    $('catnav').innerHTML = cats.map(function(c,i){
+      return '<button class="chip" data-go="cat-' + c.id + '"' + (i===0?' aria-current="true"':'') + '>' + esc(c.name) + '</button>';
+    }).join('');
+
+    $('menu').innerHTML = cats.map(function(c){
+      var items = c.items.slice().sort(function(a,b){ return (a.available===false) - (b.available===false); });
+      return '<section class="cat" id="cat-' + c.id + '">' +
+        '<div class="cat-head"><h2>' + esc(c.name) + '</h2>' + (c.blurb ? '<p>' + esc(c.blurb) + '</p>' : '') + '</div>' +
+        '<div class="grid">' + items.map(function(it, n){
+          var out = it.available === false;
+          return '<button class="card rv' + (out?' out':'') + '" data-cat="' + esc(c.id) + '" data-i="' + n + '"' + (out?' disabled':'') + ' style="transition-delay:' + Math.min(n*45,270) + 'ms">' +
+            '<div class="card-top"><h3>' + esc(it.name) + '</h3><span class="p">' + money(it.price) + '</span></div>' +
+            (it.description ? '<p class="desc">' + esc(it.description) + '</p>' : '') +
+            (out ? '<span class="tag-out">Sold out today</span>'
+                 : '<span class="add">Add<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg></span>') +
+          '</button>';
+        }).join('') + '</div></section>';
+    }).join('');
+
+    // store the sorted order so clicks resolve to the right item
+    state.rendered = {};
+    cats.forEach(function(c){
+      state.rendered[c.id] = c.items.slice().sort(function(a,b){ return (a.available===false) - (b.available===false); });
+    });
+
+    reveal();
+    spyNav(cats);
+  }
+
+  function reveal(){
+    var els = document.querySelectorAll('.rv');
+    if (!('IntersectionObserver' in window)){ els.forEach(function(e){ e.classList.add('in'); }); return; }
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){ if (e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { rootMargin:'0px 0px -8% 0px', threshold:.06 });
+    els.forEach(function(e){ io.observe(e); });
+  }
+
+  function spyNav(cats){
+    var chips = Array.prototype.slice.call(document.querySelectorAll('.chip'));
+    if (!('IntersectionObserver' in window)) return;
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if (!e.isIntersecting) return;
+        chips.forEach(function(ch){ ch.setAttribute('aria-current', String(ch.dataset.go === e.target.id)); });
+      });
+    }, { rootMargin:'-30% 0px -60% 0px' });
+    cats.forEach(function(c){ var el = document.getElementById('cat-' + c.id); if (el) io.observe(el); });
+  }
+
+  document.addEventListener('click', function(ev){
+    var chip = ev.target.closest('.chip');
+    if (chip){
+      var t = document.getElementById(chip.dataset.go);
+      if (t) t.scrollIntoView({ behavior:'smooth', block:'start' });
+      return;
+    }
+    var card = ev.target.closest('.card');
+    if (card && !card.disabled){
+      var list = state.rendered[card.dataset.cat];
+      if (list) openSheet(list[parseInt(card.dataset.i,10)]);
+    }
+  });
+
+  /* ---------- item sheet ---------- */
+  function groupsFor(item){
+    var defs = state.menu.modifierGroups || {};
+    return (item.modifierGroups || []).map(function(key){
+      var g = defs[key];
+      return g ? { key:key, group:g } : null;
+    }).filter(Boolean);
+  }
+
+  function openSheet(item){
+    if (!item) return;
+    state.sheetItem = item; state.sheetQty = 1; state.sheetPick = {};
+    state.lastFocus = document.activeElement;
+
+    $('sheetName').textContent = item.name;
+    $('sheetPrice').textContent = money(item.price);
+    $('sheetDesc').textContent = item.description || '';
+    $('qNum').textContent = '1';
+
+    var gs = groupsFor(item);
+    $('sheetBody').innerHTML = gs.map(function(g, gi){
+      var multi = (g.group.max || 1) > 1 || g.group.required === false && (g.group.max||0) !== 1;
+      return '<div class="mg"><div class="mg-head"><h3>' + esc(g.group.name) + '</h3>' +
+        (g.group.required ? '<span class="req">Required</span>' : '<span class="opt">Optional</span>') + '</div>' +
+        '<div class="opts">' + g.group.modifiers.map(function(m, mi){
+          return '<button type="button" class="opt-row" aria-pressed="false" data-g="' + gi + '" data-m="' + mi + '" data-multi="' + (multi?1:0) + '">' +
+            '<span class="tick"><svg width="10" height="10" fill="none" stroke="#fff" stroke-width="3.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg></span>' +
+            '<span class="nm">' + esc(m.name) + '</span>' +
+            (m.price > 0 ? '<span class="up">+' + money(m.price) + '</span>' : '') +
+          '</button>';
+        }).join('') + '</div></div>';
+    }).join('') +
+    '<div class="mg"><label class="lb" for="itemNote">Anything we should know?</label>' +
+    '<input class="field" id="itemNote" maxlength="120" placeholder="No onions, extra sauce, allergy..."></div>';
+
+    state.sheetGroups = gs;
+    syncSheet();
+    show($('sheet'), $('sheetClose'));
+  }
+
+  $('sheetBody').addEventListener('click', function(ev){
+    var row = ev.target.closest('.opt-row');
+    if (!row) return;
+    var gi = row.dataset.g, mi = parseInt(row.dataset.m,10), multi = row.dataset.multi === '1';
+    var cur = state.sheetPick[gi] || [];
+    if (multi){
+      cur = cur.indexOf(mi) > -1 ? cur.filter(function(x){ return x !== mi; }) : cur.concat([mi]);
+    } else {
+      cur = cur.indexOf(mi) > -1 ? [] : [mi];
+    }
+    state.sheetPick[gi] = cur;
+    Array.prototype.forEach.call($('sheetBody').querySelectorAll('.opt-row[data-g="' + gi + '"]'), function(r){
+      r.setAttribute('aria-pressed', String(cur.indexOf(parseInt(r.dataset.m,10)) > -1));
+    });
+    syncSheet();
+  });
+
+  function sheetMods(){
+    var out = [];
+    (state.sheetGroups || []).forEach(function(g, gi){
+      (state.sheetPick[gi] || []).forEach(function(mi){ out.push(g.group.modifiers[mi]); });
+    });
+    return out;
+  }
+  function sheetUnit(){
+    return state.sheetItem.price + sheetMods().reduce(function(s,m){ return s + (m.price||0); }, 0);
+  }
+  function sheetReady(){
+    return (state.sheetGroups || []).every(function(g, gi){
+      if (!g.group.required) return true;
+      return (state.sheetPick[gi] || []).length >= Math.max(1, g.group.min || 1);
+    });
+  }
+  function syncSheet(){
+    var ok = sheetReady();
+    var btn = $('sheetAdd');
+    btn.disabled = !ok;
+    btn.textContent = ok
+      ? 'Add to order · ' + money(sheetUnit() * state.sheetQty)
+      : 'Choose the required options';
+  }
+
+  $('qPlus').onclick = function(){ state.sheetQty = Math.min(20, state.sheetQty + 1); $('qNum').textContent = state.sheetQty; syncSheet(); };
+  $('qMinus').onclick = function(){ state.sheetQty = Math.max(1, state.sheetQty - 1); $('qNum').textContent = state.sheetQty; syncSheet(); };
+
+  $('sheetAdd').onclick = function(){
+    if (!sheetReady()) return;
+    var mods = sheetMods();
+    var noteEl = $('itemNote');
+    state.cart.push({
+      uid: 'l' + Date.now() + Math.random().toString(36).slice(2,7),
+      itemId: state.sheetItem.id,
+      name: state.sheetItem.name,
+      unit: sheetUnit(),
+      qty: state.sheetQty,
+      mods: mods.map(function(m){ return { id:m.id, name:m.name, price:m.price||0 }; }),
+      note: noteEl ? noteEl.value.trim() : ''
+    });
+    hide($('sheet'));
+    paintCart();
+    bumpCart();
+  };
+
+  /* ---------- cart ---------- */
+  function cartQty(){ return state.cart.reduce(function(s,l){ return s + l.qty; }, 0); }
+  function cartTotal(){ return state.cart.reduce(function(s,l){ return s + l.unit * l.qty; }, 0); }
+
+  function bumpCart(){
+    var c = $('cartCount');
+    c.textContent = cartQty();
+    c.animate
+      ? c.animate([{transform:'scale(1)'},{transform:'scale(1.35)'},{transform:'scale(1)'}], {duration:280, easing:'cubic-bezier(.22,.8,.3,1)'})
+      : null;
+  }
+
+  function paintCart(){
+    $('cartCount').textContent = cartQty();
+    var body = $('drawerBody'), foot = $('drawerFoot');
+
+    if (state.sent) return;
+
+    if (!state.cart.length){
+      foot.hidden = true;
+      body.innerHTML = '<div class="empty">' +
+        '<svg width="46" height="46" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>' +
+        '<p>Nothing in the order yet.</p></div>';
+      return;
+    }
+
+    foot.hidden = false;
+    var day = state.day;
+    var slots = pickupSlots(day);
+    var canOrder = canOrderFor(day);
+
+    body.innerHTML = '<div id="orderErr"></div>' +
+      state.cart.map(function(l){
+        return '<div class="line"><span class="q">' + l.qty + '</span><div class="mid">' +
+          '<div class="nm">' + esc(l.name) + '</div>' +
+          (l.mods.length ? '<div class="mods">' + l.mods.map(function(m){ return esc(m.name); }).join(' · ') + '</div>' : '') +
+          (l.note ? '<div class="mods">Note: ' + esc(l.note) + '</div>' : '') +
+          '<button class="rm" data-rm="' + l.uid + '">Remove</button>' +
+        '</div><span class="lp">' + money(l.unit * l.qty) + '</span></div>';
+      }).join('') +
+      '<div class="totals">' +
+        '<div class="trow"><span>Items</span><span>' + cartQty() + '</span></div>' +
+        '<div class="trow big"><span>Estimated total</span><span>' + money(cartTotal()) + '</span></div>' +
+      '</div>' +
+      '<p class="fineprint">' + esc(state.menu.cardFeeNote || '') + ' Tax is added at the register.</p>' +
+      '<div style="margin-top:1.4rem">' +
+        '<div class="mg"><label class="lb" for="cName">Name for the order</label><input class="field" id="cName" autocomplete="name" maxlength="60" placeholder="Who is picking up?"></div>' +
+        '<div class="mg"><label class="lb" for="cPhone">Mobile number</label><input class="field" id="cPhone" type="tel" autocomplete="tel" maxlength="25" placeholder="(808) 555-0123"></div>' +
+        '<div class="mg"><label class="lb" for="cDay">Pickup day</label>' +
+          '<select class="field" id="cDay">' + state.menu.special.days.map(function(d,i){
+            return '<option value="' + i + '"' + (day && d.date === day.date ? ' selected' : '') + '>' +
+              (d.isToday ? 'Today' : d.dayName + ', ' + d.dateLabel) + ' · ' + esc(d.name) + '</option>';
+          }).join('') + '</select></div>' +
+        '<div class="mg"><label class="lb" for="cTime">Pickup time</label>' +
+          (canOrder && slots.length
+            ? '<select class="field" id="cTime">' + slots.map(function(m,i){ return '<option value="' + fmtMin(m) + '">' + (day.isToday && i===0 ? 'Soonest (about ' + fmtMin(m) + ')' : fmtMin(m)) + '</option>'; }).join('') + '</select>'
+            : '<input class="field" id="cTime" value="Choose another pickup day above" readonly aria-readonly="true">') +
+        '</div>' +
+        '<div class="mg"><label class="lb" for="cNote">Order notes</label><input class="field" id="cNote" maxlength="200" placeholder="Parking in front, calling from the car..."></div>' +
+      '</div>';
+
+    var place = $('placeBtn');
+    if (!state.menu.ordering){
+      place.disabled = true;
+      place.textContent = 'Not connected to the register';
+      $('payNote').textContent = 'This is a preview build. Once the register token is added, this button sends the ticket to the kitchen printer.';
+    } else if (!canOrder){
+      place.disabled = true;
+      place.textContent = 'Too late for today';
+      $('payNote').textContent = 'The kitchen needs ' + PREP_MIN + ' minutes and the last pickup is ' + fmtMin(LAST_SLOT) + '. Pick another day above and we will have it ready.';
+    } else {
+      place.disabled = false;
+      place.textContent = (day.isToday ? 'Place pickup order · ' : 'Place pre-order · ') + money(cartTotal());
+      $('payNote').textContent = day.isToday
+        ? 'Pay when you pick up. We will call you when it is ready.'
+        : 'Pre-order for ' + day.dayName + ', ' + day.dateLabel + '. Pay when you pick up.';
+    }
+  }
+
+  $('drawerBody').addEventListener('change', function(ev){
+    if (ev.target && ev.target.id === 'cDay') selectDay(parseInt(ev.target.value, 10));
+  });
+
+  $('drawerBody').addEventListener('click', function(ev){
+    var rm = ev.target.closest('[data-rm]');
+    if (!rm) return;
+    state.cart = state.cart.filter(function(l){ return l.uid !== rm.dataset.rm; });
+    paintCart();
+  });
+
+  $('placeBtn').onclick = function(){
+    var btn = this;
+    var name = ($('cName')||{}).value || '';
+    var phone = ($('cPhone')||{}).value || '';
+    var when = ($('cTime')||{}).value || '';
+    var note = ($('cNote')||{}).value || '';
+    var err = $('orderErr');
+
+    if (name.trim().length < 2){ err.innerHTML = '<div class="err">We need a name for the order.</div>'; $('cName').focus(); return; }
+    if (phone.replace(/\D/g,'').length < 10){ err.innerHTML = '<div class="err">We need a mobile number we can reach you on.</div>'; $('cPhone').focus(); return; }
+    err.innerHTML = '';
+
+    btn.disabled = true; btn.textContent = 'Sending to the kitchen...';
+
+    fetch('/api/order', {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({
+        customerName: name, customerPhone: phone,
+        pickupDate: state.day ? state.day.date : '',
+        pickupAt: when, note: note,
+        items: state.cart.map(function(l){
+          return { itemId:l.itemId, quantity:l.qty, modifierIds:l.mods.map(function(m){ return m.id; }).filter(Boolean), note:l.note };
+        })
+      })
+    })
+    .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, body:j }; }); })
+    .then(function(res){
+      if (!res.ok){
+        err.innerHTML = '<div class="err">' + esc(res.body.error || 'That did not go through.') + '</div>';
+        btn.disabled = false; btn.textContent = 'Place pickup order · ' + money(cartTotal());
+        return;
+      }
+      state.sent = true;
+      $('drawerFoot').hidden = true;
+      $('drawerBody').innerHTML = '<div class="ok">' +
+        '<div class="ring"><svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg></div>' +
+        '<h2>Order in.</h2>' +
+        '<p>' + esc(res.body.message || 'The kitchen has your ticket.') + '</p>' +
+        '<p style="margin-top:.8rem"><strong>' + esc(name) + '</strong><br>Pickup ' +
+          esc(state.day ? (state.day.isToday ? 'today' : state.day.dayName + ', ' + state.day.dateLabel) : '') +
+          ' at ' + esc(when) + '</p>' +
+        '<p style="margin-top:1.2rem"><a href="tel:+18089358534" style="color:var(--ocean-mid);font-weight:700">(808) 935-8534</a></p>' +
+      '</div>';
+      state.cart = [];
+      $('cartCount').textContent = '0';
+    })
+    .catch(function(){
+      err.innerHTML = '<div class="err">We could not reach the kitchen. Please call (808) 935-8534.</div>';
+      btn.disabled = false; btn.textContent = 'Place pickup order · ' + money(cartTotal());
+    });
+  };
+
+  /* ---------- open / close plumbing ---------- */
+  function show(el, focusEl){
+    el.hidden = false;
+    requestAnimationFrame(function(){ el.classList.add('on'); $('scrim').classList.add('on'); });
+    document.body.style.overflow = 'hidden';
+    if (focusEl) setTimeout(function(){ focusEl.focus(); }, 60);
+  }
+  function hide(el){
+    el.classList.remove('on');
+    $('scrim').classList.remove('on');
+    document.body.style.overflow = '';
+    setTimeout(function(){ el.hidden = true; }, 320);
+    if (state.lastFocus && state.lastFocus.focus) state.lastFocus.focus();
+  }
+
+  $('cartBtn').onclick = function(){ state.lastFocus = this; paintCart(); show($('drawer'), $('drawerClose')); };
+  $('drawerClose').onclick = function(){ hide($('drawer')); };
+  $('sheetClose').onclick = function(){ hide($('sheet')); };
+  $('scrim').onclick = function(){
+    if (!$('sheet').hidden) hide($('sheet'));
+    else if (!$('drawer').hidden) hide($('drawer'));
+  };
+  document.addEventListener('keydown', function(ev){
+    if (ev.key !== 'Escape') return;
+    if (!$('sheet').hidden) hide($('sheet'));
+    else if (!$('drawer').hidden) hide($('drawer'));
+  });
+
+  // keep focus inside whichever dialog is open
+  document.addEventListener('focusin', function(ev){
+    var open = !$('sheet').hidden ? $('sheet') : (!$('drawer').hidden ? $('drawer') : null);
+    if (open && !open.contains(ev.target)) open.querySelector('button, input, select').focus();
+  });
+
+  setInterval(paintStatus, 60000);
+})();
+</script>
+</body>
+</html>
