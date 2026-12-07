@@ -65,7 +65,7 @@ export async function specialsPlan(now = new Date()) {
       dateLabel: `${months[d.getMonth()]} ${d.getDate()}`,
       name: entry.name,
       note: entry.note || '',
-      image: entry.image || data.fallbackImage || '',
+      image: entry.image || '',   // empty means no photo of this dish exists
       cashPrice: entry.price,
       price: Math.round(entry.price * fee * 100) / 100,
       // posted=false means the board for that week is not up yet, so this is
@@ -77,6 +77,7 @@ export async function specialsPlan(now = new Date()) {
   }
 
   return {
+    fallbackImage: data.fallbackImage || '',
     doleWhip: data.doleWhip,
     servedFrom: data.servedFrom,
     servedTo: data.servedTo,

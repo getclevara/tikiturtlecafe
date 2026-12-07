@@ -509,8 +509,11 @@ footer a{color:var(--ocean-mid);font-weight:600}
     // the hero falls back to a cafe shot, never to a different plate.
     var art = document.querySelector('.plate-art img');
     if (art){
-      var src = day.image || '/IMG_0479.jpg';
-      if (art.getAttribute('src') !== src) art.setAttribute('src', encodeURI(src));
+      var fallback = state.menu.special.fallbackImage || '/IMG_0479.jpg';
+      var src = day.image || fallback;
+      if (art.getAttribute('src') !== encodeURI(src)) art.setAttribute('src', encodeURI(src));
+      // Only name the food when the photo is actually of the food. The
+      // fallback is a shot of the cafe and must not be labelled as a dish.
       art.alt = day.image ? day.name : '';
     }
 
