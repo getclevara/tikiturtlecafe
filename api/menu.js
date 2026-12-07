@@ -101,22 +101,45 @@ async function fixtureMenu() {
 
 const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+// Words that say where a plate sits on the calendar or how it is served, not
+// what it is. Matching on them makes every special look like every other one.
+const NOISE = new Set([
+  'special', 'specials', 'plate', 'plates', 'bowl', 'bowls', 'combo', 'meal',
+  'the', 'a', 'an', 'and', 'with', 'w', 'daily', 'of', 'our',
+  'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'
+]);
+
+// Singular and plural are the same dish. Clover says "Burger & Fries", the
+// board says "Burgers & Fries", and a substring test calls that a miss.
+function keyWords(name) {
+  return new Set(
+    String(name || '')
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean)
+      .map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w))
+      .filter((w) => !NOISE.has(w))
+  );
+}
+
 function matchDayToItem(day, items) {
-  const want = squash(day.name);
-  if (!want) return null;
+  const wantWords = keyWords(day.name);
+  if (!wantWords.size) return null;
 
   let best = null;
   for (const item of items) {
-    const have = squash(item.name);
-    if (!have) continue;
+    const haveWords = keyWords(item.name);
+    if (!haveWords.size) continue;
 
-    let score = 0;
-    if (have === want) score = 100;
-    else if (have.includes(want)) score = 70;
-    else if (want.includes(have)) score = 50;
-    else continue;
+    let shared = 0;
+    wantWords.forEach((w) => { if (haveWords.has(w)) shared += 1; });
+    if (!shared) continue;
 
-    // Price is the tie breaker that name matching cannot be trusted for.
+    let score = (shared / Math.min(wantWords.size, haveWords.size)) * 60;
+
+    // Price is the tie breaker name matching cannot be trusted for: Clover
+    // holds a Shoyu Chicken Bowl at $8.32 beside a Shoyu Chicken plate at
+    // $14.56, and only the price says which one the board means.
     if (Math.abs(item.price - day.price) < 0.011) score += 40;
     else if (Math.abs(item.price - day.price) < 1.5) score += 10;
     else score -= 25;
@@ -127,7 +150,13 @@ function matchDayToItem(day, items) {
   }
 
   if (!best || best.score < 45) return null;
-  return best.item;
+
+  // Bound, but the two names do not read the same. Worth telling someone, so
+  // the board and the register can be brought into line.
+  const a = squash(day.name);
+  const b = squash(best.item.name);
+  const exact = b.includes(a) || a.includes(b);
+  return { item: best.item, nameMismatch: !exact };
 }
 
 export default async function handler(req, res) {
@@ -150,11 +179,13 @@ export default async function handler(req, res) {
     const categories = menu.categories.filter((c) => c.id !== 'daily-special');
 
     plan.days = plan.days.map((day) => {
-      const item = matchDayToItem(day, specialItems);
+      const hit = matchDayToItem(day, specialItems);
+      const item = hit ? hit.item : null;
       return {
         ...day,
         itemId: item ? item.id : null,
         itemName: item ? item.name : null,
+        nameMismatch: Boolean(hit && hit.nameMismatch),
         modifierGroups: item ? item.modifierGroups : [],
         soldOut: item ? item.available === false : false,
         orderable: Boolean(item && item.available !== false)
