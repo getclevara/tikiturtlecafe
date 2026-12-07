@@ -172,12 +172,38 @@ A Clover item names a weekday, not a date, so a posted plate speaks only for
 the week it went up on. Next week reads "not posted yet" rather than
 promising a repeat of this one.
 
-### The three states a day can be in
+### Taking one dish off the website but not off the counter
+
+Clover's two switches both move the register and the website together.
+"In stock" off marks a dish sold out everywhere, including on the register.
+"Show on POS" off takes it off the register too. Neither of them says
+"we are still selling this at the counter, we just do not want it ordered
+online", which is a thing the cafe needs on any day the kitchen has only so
+many portions and wants them to go to walk-ins.
+
+So that third state rides on a **Clover label**. Labels are grouping only:
+the register does not read them and selling is untouched by them.
+
+1. Clover dashboard > Inventory > Labels > create a label named
+   **Not Online**.
+2. Put that label on the item. Take it off when the dish should be orderable
+   again.
+
+`isCounterOnly` in `api/_clover.js` reads it, and accepts a few spellings of
+the same intent (`Not Online`, `No Online`, `Counter Only`, `In Store Only`,
+`Hide Online`, `Online Off`), case and spacing ignored. A labelled item is
+dropped from the browsable menu, dropped from the anytime bowls, and refused
+by `api/order.js` even if a tampered cart asks for it by id. The day's plate
+is the one place it is still named, because a customer standing on the page
+should be told the cafe has it and where to get it.
+
+### The four states a day can be in
 
 | Status | What the page shows |
 | --- | --- |
 | `open` | the plate, the price, an add button |
 | `soldout` | the plate and the reason, no add button |
+| `instore` | the plate, the cash price, "counter only", no add button |
 | `unposted` | "Plate not posted yet", no price, the rest of the menu still orderable for that day |
 
 Sold out is shown rather than hidden, because the customer needs to be told
@@ -195,7 +221,7 @@ place to keep in step.
 ### Checking it
 
 `GET /api/menu?audit=1` returns a read-only dump of every inventory row with
-its `hidden`, `available`, stock and categories. That is how the rule above
+its `hidden`, `available`, stock, categories and labels. That is how the rule above
 was established, and it is how to re-check it if the online page and the
 website ever disagree.
 
@@ -216,12 +242,12 @@ website ever disagree.
 Found on Dec 7 against the real register. These are Clover fixes, not code
 fixes:
 
-- **Tuesday's taco plate is marked sold out.** "Tuesday Special - Street
-  Taco's Plate" is `hidden: false` (correctly on the board) but
-  `available: false`. The owner says it is not sold out, so this is a stale
-  out-of-stock left over from a previous day. Every other posted plate is
-  available. One toggle in Clover inventory puts Tuesday back on sale, and
-  the website follows within five minutes.
+- **Tuesday's taco plate was marked sold out.** "Tuesday Special - Street
+  Taco's Plate" was `hidden: false` (correctly on the board) but
+  `available: false`, a stale out-of-stock left over from a previous day.
+  Fixed on Dec 7 by turning In stock back on, verified against Clover's own
+  API rather than the dashboard's optimistic UI. The website followed within
+  five minutes.
 - **Loco Moco is not on the board.** Both "Monday Special - Loco Moco Plate"
   and its bowl are hidden and unavailable, which is correct if it is not
   running. Nothing is broken; the day simply reads "not posted yet" until a

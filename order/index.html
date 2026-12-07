@@ -484,11 +484,12 @@ footer a{color:var(--ocean-mid);font-weight:600}
     });
 
   /* ---------- today's plate ---------- */
-  // Every day on the board is in one of three states, and the page says which
+  // Every day on the board is in one of four states, and the page says which
   // one plainly rather than quietly hiding a day the kitchen cannot serve.
   //
   //   open      the plate is up and the kitchen can still make it
   //   soldout   it is up, but Clover says it is gone
+  //   instore   the cafe is serving it, just not taking it online today
   //   unposted  that week is not on the board yet
   function specialItemFor(day){
     if (!day || !day.itemId) return null;
@@ -508,6 +509,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
     if (!state.day) state.day = sp.days[0];
     var day = state.day;
     var unposted = day.status === 'unposted';
+    var instore = day.status === 'instore';
 
     $('plate').classList.toggle('blank', unposted);
 
@@ -523,6 +525,10 @@ footer a{color:var(--ocean-mid);font-weight:600}
         day.dayName + ', and the plate goes live here as soon as it is set.';
     } else if (day.soldOut){
       line = 'Sold out for ' + (day.isToday ? 'today' : day.dayName) + '. The rest of the menu is still on.';
+    } else if (instore){
+      line = 'On the board at the cafe' + (day.isToday ? ' today' : ' ' + day.dayName) +
+        ', counter only. We are not taking this plate online, so come on in for it. ' +
+        'Everything else on the menu can still be ordered here.';
     } else {
       line = day.note ? day.note.charAt(0).toUpperCase() + day.note.slice(1) + '. ' : '';
       line += day.isToday ? 'Served hot until 2 PM, while it lasts.' : 'Pick it up any time from 10:30 AM to 2 PM.';
@@ -532,7 +538,9 @@ footer a{color:var(--ocean-mid);font-weight:600}
     // No price on a day with no plate. An invented number is worse than none.
     $('platePrice').innerHTML = unposted
       ? ''
-      : money(day.price) + '<small>' + money(day.cashPrice) + ' cash at the counter</small>';
+      : instore
+        ? money(day.cashPrice) + '<small>cash at the counter, ' + money(day.price) + ' on card</small>'
+        : money(day.price) + '<small>' + money(day.cashPrice) + ' cash at the counter</small>';
 
     // Only ever show a photo of the dish being sold. With no photo of its own
     // the hero falls back to a cafe shot, never to a different plate.
@@ -558,6 +566,10 @@ footer a{color:var(--ocean-mid);font-weight:600}
       btn.className = 'btn btn-ghost';
       btn.textContent = 'Sold out, see the full menu';
       btn.onclick = toMenu;
+    } else if (instore){
+      btn.className = 'btn btn-ghost';
+      btn.textContent = 'Counter only, see what you can order';
+      btn.onclick = toMenu;
     } else if (match && state.menu.ordering && canOrderFor(day)){
       btn.className = 'btn btn-coral';
       btn.textContent = day.isToday ? 'Add to order' : 'Pre-order this plate';
@@ -579,7 +591,9 @@ footer a{color:var(--ocean-mid);font-weight:600}
     var box = $('plateSizes');
     var opts = [];
     if (day.status !== 'unposted'){
-      (day.options || []).forEach(function(o){ if (o.itemId !== day.itemId) opts.push(o); });
+      (day.options || []).forEach(function(o){
+        if (o.itemId !== day.itemId && !o.counterOnly) opts.push(o);
+      });
     }
     (state.menu.special.anytime || []).forEach(function(o){ opts.push(o); });
 
@@ -611,7 +625,11 @@ footer a{color:var(--ocean-mid);font-weight:600}
         : '<div class="n">' + esc(d.name) + '</div>';
       var foot = unposted
         ? 'Menu to come'
-        : money(d.price) + (d.soldOut ? ' \u00b7 sold out' : '');
+        : d.soldOut
+          ? money(d.price) + ' \u00b7 sold out'
+          : d.status === 'instore'
+            ? money(d.cashPrice) + ' \u00b7 at the cafe only'
+            : money(d.price);
       return '<button type="button" class="rail-day' + (on ? ' now' : '') + '" data-day="' + i + '" aria-pressed="' + on + '">' +
         '<div class="d">' + (d.isToday ? 'Today' : d.dayName.slice(0,3) + ' ' + d.dateLabel) + '</div>' +
         name +

@@ -10,6 +10,9 @@
 //   hidden  = false  this is on the board right now
 //   available = true   we can still make it
 //
+// Neither of those can say "still selling it at the counter, just not
+// online", so that one rides on a Clover label. See isCounterOnly.
+//
 // 227 inventory rows collapse to the handful the hosted ordering page shows
 // by reading nothing but those two flags and the category. The week's plates
 // carry the weekday in the item name ("Tuesday Special - Street Taco's
@@ -23,6 +26,7 @@ import {
   merchantId,
   hasToken,
   isSellable,
+  isCounterOnly,
   centsToDollars,
   cloverEnv,
   CloverError
@@ -75,7 +79,7 @@ export function parseSpecialName(name) {
 async function liveMenu() {
   const mId = merchantId();
   const [items, groups] = await Promise.all([
-    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CmodifierGroups&limit=1000`),
+    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CmodifierGroups%2Ctags&limit=1000`),
     cloverFetch(`/v3/merchants/${mId}/modifier_groups?expand=modifiers&limit=200`)
   ]);
 
@@ -108,6 +112,7 @@ async function liveMenu() {
       description: item.alternateName || '',
       price: centsToDollars(item.price),
       available: item.available !== false,
+      counterOnly: isCounterOnly(item),
       modifierGroups: (item.modifierGroups?.elements || []).map((g) => g.id).filter((id) => modifierGroups[id])
     });
   }
@@ -134,6 +139,7 @@ async function fixtureMenu() {
 //
 //   open      a plate is on the board and can still be made
 //   soldout   it is on the board but marked out of stock in Clover
+//   instore   the cafe is serving it, but not taking it online today
 //   unposted  next week is not up yet, so there is nothing to promise
 export function buildBoard(specialItems, meta, now) {
   const fee = 1 + (meta.cardFeeRate || 0);
@@ -154,6 +160,7 @@ export function buildBoard(specialItems, meta, now) {
       price: item.price,
       cashPrice: cashOf(item.price),
       available: item.available,
+      counterOnly: item.counterOnly === true,
       modifierGroups: item.modifierGroups
     };
     if (!parsed) { anyDay.push(option); continue; }
@@ -169,7 +176,12 @@ export function buildBoard(specialItems, meta, now) {
     // A Clover item names a weekday, not a date, so it only speaks for the
     // week it was put up on.
     const options = day.thisWeek ? (byWeekday.get(day.weekday) || []) : [];
-    const lead = options.find((o) => o.available) || options[0] || null;
+    // Whatever a customer can actually order leads. Failing that, say what is
+    // on the board and why it cannot be ordered, rather than going quiet.
+    const lead = options.find((o) => o.available && !o.counterOnly)
+      || options.find((o) => o.available)
+      || options[0]
+      || null;
     if (!lead) {
       return {
         ...day,
@@ -189,7 +201,7 @@ export function buildBoard(specialItems, meta, now) {
     }
     return {
       ...day,
-      status: lead.available ? 'open' : 'soldout',
+      status: !lead.available ? 'soldout' : lead.counterOnly ? 'instore' : 'open',
       name: lead.name,
       note: lead.note,
       image: lead.image,
@@ -198,8 +210,9 @@ export function buildBoard(specialItems, meta, now) {
       itemId: lead.itemId,
       modifierGroups: lead.modifierGroups,
       options,
-      orderable: lead.available,
+      orderable: lead.available && !lead.counterOnly,
       soldOut: !lead.available,
+      counterOnly: lead.counterOnly,
       posted: true
     };
   });
@@ -207,7 +220,7 @@ export function buildBoard(specialItems, meta, now) {
   // Bowls the kitchen keeps on whatever day it likes. They carry no weekday
   // in Clover, so they ride alongside every posted day rather than claiming
   // one.
-  return { board, anytime: anyDay.filter((o) => o.available) };
+  return { board, anytime: anyDay.filter((o) => o.available && !o.counterOnly) };
 }
 
 export default async function handler(req, res) {
@@ -230,7 +243,10 @@ export default async function handler(req, res) {
 
     // Pull the specials out of the browsable menu and bind them to the days.
     const specialBucket = menu.categories.find((c) => c.id === 'daily-special');
-    const specialItems = specialBucket ? specialBucket.items : [];
+    const allSpecials = specialBucket ? specialBucket.items : [];
+    // The board still names a counter-only plate, but it must not reach the
+    // cart, so the orderable catalogue the page works from leaves it out.
+    const specialItems = allSpecials.filter((i) => !i.counterOnly);
 
     // Everywhere else, an item Clover has marked unavailable is a retired row,
     // not something that sold out at lunch: inventory holds a hundred of them.
@@ -239,10 +255,10 @@ export default async function handler(req, res) {
     // customer needs to be told the kitchen cannot make it today.
     const categories = menu.categories
       .filter((c) => c.id !== 'daily-special')
-      .map((c) => ({ ...c, items: c.items.filter((i) => i.available) }))
+      .map((c) => ({ ...c, items: c.items.filter((i) => i.available && !i.counterOnly) }))
       .filter((c) => c.items.length > 0);
 
-    const { board: days, anytime } = buildBoard(specialItems, meta, new Date());
+    const { board: days, anytime } = buildBoard(allSpecials, meta, new Date());
 
     const payload = {
       ...menu,
@@ -297,7 +313,7 @@ export default async function handler(req, res) {
 async function inventoryAudit() {
   const mId = merchantId();
   const [items, cats] = await Promise.all([
-    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CitemStock&limit=1000`),
+    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CitemStock%2Ctags&limit=1000`),
     cloverFetch(`/v3/merchants/${mId}/categories?limit=200`)
   ]);
   return {
@@ -310,7 +326,9 @@ async function inventoryAudit() {
       hidden: i.hidden === true,
       available: i.available !== false,
       stock: i.itemStock ? i.itemStock.quantity : null,
-      categories: (i.categories?.elements || []).map((c) => c.name)
+      categories: (i.categories?.elements || []).map((c) => c.name),
+      labels: (i.tags?.elements || []).map((t) => t.name),
+      counterOnly: isCounterOnly(i)
     }))
   };
 }

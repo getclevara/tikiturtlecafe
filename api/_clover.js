@@ -99,3 +99,28 @@ export function isSellable(item) {
 }
 
 export const centsToDollars = (cents) => Math.round(cents) / 100;
+
+// Clover gives an item two switches and both move the register and the
+// website together: "In stock" marks it sold out everywhere, "Show on POS"
+// takes it off the register as well. Neither says "we are still selling this
+// at the counter, just not online."
+//
+// So that third state rides on a Clover label. Labels are grouping only: the
+// register pays them no attention and selling is untouched. Put the label
+// "Not Online" on an item and this side drops it from online ordering while
+// the counter carries on as normal.
+const OFFLINE_LABELS = [
+  'not online',
+  'no online',
+  'online off',
+  'off online',
+  'hide online',
+  'counter only',
+  'in store only',
+  'in-store only'
+];
+
+export function isCounterOnly(item) {
+  const tags = item?.tags?.elements || [];
+  return tags.some((t) => OFFLINE_LABELS.includes(String(t?.name || '').trim().replace(/\s+/g, ' ').toLowerCase()));
+}

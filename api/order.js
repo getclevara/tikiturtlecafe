@@ -17,6 +17,7 @@ import {
   hasToken,
   ordersEnabled,
   isSellable,
+  isCounterOnly,
   centsToDollars,
   CloverError
 } from './_clover.js';
@@ -105,7 +106,7 @@ export default async function handler(req, res) {
     // Read the real menu back from Clover so a tampered cart cannot invent an
     // item, a price, or a modifier.
     const [inventory, orderTypeId] = await Promise.all([
-      cloverFetch(`/v3/merchants/${mId}/items?expand=modifierGroups&limit=1000`),
+      cloverFetch(`/v3/merchants/${mId}/items?expand=modifierGroups%2Ctags&limit=1000`),
       pickupOrderTypeId(mId)
     ]);
     const catalog = new Map(
@@ -119,6 +120,10 @@ export default async function handler(req, res) {
       const item = catalog.get(line.itemId);
       if (!item) return bad(res, 'One of the items in your cart is no longer on the menu.');
       if (item.available === false) return bad(res, `${item.name} just sold out.`);
+      // Labelled off online. Still sold at the counter, so say that.
+      if (isCounterOnly(item)) {
+        return bad(res, `${item.name} is counter only today, not available to order online.`);
+      }
 
       const modifierIds = Array.isArray(line.modifierIds)
         ? line.modifierIds.filter((id) => typeof id === 'string' && id.length > 3).slice(0, 12)
