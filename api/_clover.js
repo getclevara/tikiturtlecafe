@@ -82,7 +82,12 @@ const NAME_DENYLIST = [
   /^</,                       // <IMPORTANT-CASH-DISCOUNT-TOKEN> and friends
   /^(misc|open|custom)\b/i,
   /\btest\b/i,
-  /^\s*$/
+  /^\s*$/,
+  // Prep and bulk rows that live in inventory for the kitchen's sake and have
+  // no business on a customer menu.
+  /^\d+\s*lb\.?\s/i,          // "1lb. Lettuce"
+  /^lettuce$/i,
+  /^refill\b/i                 // a refill needs you standing at the counter
 ];
 
 export function isSellable(item) {

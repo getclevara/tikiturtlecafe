@@ -24,7 +24,9 @@ let cache = { at: 0, payload: null };
 // Clover categories we are willing to publish, mapped onto how the page reads.
 // Anything in inventory that is not in a listed category stays off the website.
 const CATEGORY_MAP = [
-  { match: /daily special|special/i, id: 'daily-special', name: "Today's Plate", image: '/IMG_9633.jpg', blurb: 'Hot plates, Monday to Friday, 10 AM to 2 PM.' },
+  // Not browsable. Collected separately and matched to the day's plate, so
+  // the board can never show Friday's special on a Monday.
+  { match: /daily special|special/i, id: 'daily-special', name: "Today's Plate", image: '', blurb: '', hidden: true },
   { match: /sandwich|wrap/i, id: 'sandwiches', name: 'Sandwiches & Wraps', image: '/Bbq Sandwhich.png', blurb: 'Built to order, piled with Swiss, lettuce, tomato, red onion and sprouts.' },
   { match: /salad/i, id: 'salads', name: 'Salads', image: '/IMG_2858.jpg', blurb: 'Fresh greens with housemade sourdough croutons.' },
   { match: /dessert|dole/i, id: 'treats', name: 'Dole Whip & Desserts', image: '/IMG_7841_3.jpg', blurb: 'Pineapple and vanilla spinning every day, plus a flavor of the week.' },
@@ -81,7 +83,11 @@ async function liveMenu() {
   }
 
   const categories = CATEGORY_MAP
-    .map((spec) => byBucket.get(spec.id))
+    .map((spec) => {
+      const bucket = byBucket.get(spec.id);
+      if (bucket) bucket.hidden = Boolean(spec.hidden);
+      return bucket;
+    })
     .filter(Boolean)
     .filter((c) => c.items.length > 0);
 
@@ -91,6 +97,37 @@ async function liveMenu() {
 async function fixtureMenu() {
   const url = new URL('../data/menu-fixture.json', import.meta.url);
   return JSON.parse(await readFile(url, 'utf8'));
+}
+
+const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+function matchDayToItem(day, items) {
+  const want = squash(day.name);
+  if (!want) return null;
+
+  let best = null;
+  for (const item of items) {
+    const have = squash(item.name);
+    if (!have) continue;
+
+    let score = 0;
+    if (have === want) score = 100;
+    else if (have.includes(want)) score = 70;
+    else if (want.includes(have)) score = 50;
+    else continue;
+
+    // Price is the tie breaker that name matching cannot be trusted for.
+    if (Math.abs(item.price - day.price) < 0.011) score += 40;
+    else if (Math.abs(item.price - day.price) < 1.5) score += 10;
+    else score -= 25;
+
+    if (item.available === false) score -= 5; // still offer it, but prefer stock
+
+    if (!best || score > best.score) best = { score, item };
+  }
+
+  if (!best || best.score < 45) return null;
+  return best.item;
 }
 
 export default async function handler(req, res) {
@@ -105,12 +142,33 @@ export default async function handler(req, res) {
     }
 
     const menu = hasToken() ? await liveMenu() : await fixtureMenu();
+    const plan = await specialsPlan();
+
+    // Pull the specials out of the browsable menu and bind them to the days.
+    const specialBucket = menu.categories.find((c) => c.id === 'daily-special');
+    const specialItems = specialBucket ? specialBucket.items : [];
+    const categories = menu.categories.filter((c) => c.id !== 'daily-special');
+
+    plan.days = plan.days.map((day) => {
+      const item = matchDayToItem(day, specialItems);
+      return {
+        ...day,
+        itemId: item ? item.id : null,
+        itemName: item ? item.name : null,
+        modifierGroups: item ? item.modifierGroups : [],
+        soldOut: item ? item.available === false : false,
+        orderable: Boolean(item && item.available !== false)
+      };
+    });
+
     const payload = {
       ...menu,
+      categories,
+      specialItems,
+      special: plan,
       environment: cloverEnv(),
       ordering: hasToken(),
       cardFeeNote: 'Online prices include the 4% card fee. Pay cash at the cafe and the price drops.',
-      special: await specialsPlan(),
       generatedAt: new Date().toISOString()
     };
 

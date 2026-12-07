@@ -476,18 +476,14 @@ footer a{color:var(--ocean-mid);font-weight:600}
     });
 
   /* ---------- today's plate ---------- */
-  function findItemByName(name){
-    if (!state.menu) return null;
-    var want = String(name).toLowerCase().replace(/[^a-z0-9]/g,'');
-    var hit = null;
-    state.menu.categories.forEach(function(c){
-      c.items.forEach(function(it){
-        if (hit || !it.id) return;
-        var have = String(it.name).toLowerCase().replace(/[^a-z0-9]/g,'');
-        if (have === want || have.indexOf(want) > -1 || want.indexOf(have) > -1) hit = it;
-      });
-    });
-    return hit;
+  // The server binds each day to a real Clover item, matching on name and
+  // price together. Name alone picks the wrong row when the register holds
+  // both a Shoyu Chicken Bowl and a Shoyu Chicken plate.
+  function specialItemFor(day){
+    if (!day || !day.itemId) return null;
+    var list = state.menu.specialItems || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === day.itemId) return list[i];
+    return null;
   }
 
   function paintPlate(){
@@ -504,6 +500,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
     var line = day.note ? day.note.charAt(0).toUpperCase() + day.note.slice(1) + '. ' : '';
     line += day.isToday ? 'Served hot until 2 PM, while it lasts.' : 'Pick it up any time from 10:30 AM to 2 PM.';
     if (!day.posted) line += ' This week\u2019s board is not up yet, so the plate may change.';
+    if (day.soldOut) line = 'Sold out for ' + (day.isToday ? 'today' : day.dayName) + '. The rest of the menu is still on.';
     $('plateSub').textContent = line;
 
     $('platePrice').innerHTML = money(day.price) + '<small>' + money(day.cashPrice) + ' cash at the counter</small>';
@@ -517,10 +514,14 @@ footer a{color:var(--ocean-mid);font-weight:600}
       art.alt = day.image ? day.name : '';
     }
 
-    var match = findItemByName(day.name);
+    var match = specialItemFor(day);
     var btn = $('plateAdd');
     btn.hidden = false;
-    if (match && state.menu.ordering && canOrderFor(day)){
+    if (day.soldOut){
+      btn.className = 'btn btn-ghost';
+      btn.textContent = 'Sold out, see the full menu';
+      btn.onclick = function(){ document.getElementById('menu').scrollIntoView({behavior:'smooth'}); };
+    } else if (match && state.menu.ordering && canOrderFor(day)){
       btn.className = 'btn btn-coral';
       btn.textContent = day.isToday ? 'Add to order' : 'Pre-order this plate';
       btn.onclick = function(){ openSheet(match); };
@@ -540,7 +541,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
       return '<button type="button" class="rail-day' + (on ? ' now' : '') + '" data-day="' + i + '" aria-pressed="' + on + '">' +
         '<div class="d">' + (d.isToday ? 'Today' : d.dayName.slice(0,3) + ' ' + d.dateLabel) + '</div>' +
         '<div class="n">' + esc(d.name) + '</div>' +
-        '<div class="p">' + money(d.price) + (d.posted ? '' : ' \u00b7 usual plate') + '</div></button>';
+        '<div class="p">' + money(d.price) + (d.soldOut ? ' \u00b7 sold out' : (d.posted ? '' : ' \u00b7 usual plate')) + '</div></button>';
     }).join('');
   }
 
