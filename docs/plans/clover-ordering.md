@@ -124,27 +124,112 @@ Left to do:
    `llms.txt`. The live link will be `https://tikiturtlehi.com/order`.
 6. Drop the Order Pickup page's `noindex` once it is the real front door.
 
+## Where the menu comes from
+
+Clover publishes no REST endpoint for the curated online menu, the one
+configured under Ordering tools > Online ordering > Online menus. The docs
+have no `menus` resource, and the merchant has no tags set, so there is
+nothing to read it from directly.
+
+It does not matter, because the cafe already encodes the whole thing in two
+item flags that the Platform API does expose:
+
+| Flag | Meaning |
+| --- | --- |
+| `hidden: false` | this is on the board right now |
+| `available: true` | the kitchen can still make it |
+
+That is the entire rule. On Dec 7 the register held **227 items**. Reading
+nothing but those two flags, the price and the category collapses it to the
+same handful the hosted ordering page shows:
+
+- 140 are hidden, almost all of them retired daily specials. The "Daily
+  Special" category alone holds 101 rows, every plate the cafe has ever run.
+- The categories that never reach the website are the ones that are not
+  walk-up food: `Tiki Turtle Cafe` (catering platters, hats, shirts),
+  `Mauna Loa` and `Lunch Pack` (contract accounts), `Laundry`,
+  `Print Options`, and the uncategorised pile (Delivery, WCK Meals, three
+  spelling variants of spaghetti). None of these are in `CATEGORY_MAP`, so
+  none of them appear.
+
+### Binding a dish to a day
+
+The week's plates carry the weekday in the Clover item name:
+
+```
+Monday Special - Corn Chowder Bowl
+Tuesday Special - Street Taco's Plate
+Wednesday Special - Shoyu  Chicken
+```
+
+`parseSpecialName` in `api/menu.js` reads the weekday off the front. It
+tolerates the spellings the register actually contains, including "Speical"
+and a missing "Special". A row with no weekday, like
+`Kalua Pork & Cabbage Bowl`, is not a day's plate: it rides alongside every
+posted day as an anytime bowl.
+
+A Clover item names a weekday, not a date, so a posted plate speaks only for
+the week it went up on. Next week reads "not posted yet" rather than
+promising a repeat of this one.
+
+### The three states a day can be in
+
+| Status | What the page shows |
+| --- | --- |
+| `open` | the plate, the price, an add button |
+| `soldout` | the plate and the reason, no add button |
+| `unposted` | "Plate not posted yet", no price, the rest of the menu still orderable for that day |
+
+Sold out is shown rather than hidden, because the customer needs to be told
+the kitchen cannot make it today. Everywhere else an unavailable item is a
+retired row, not a lunch that ran out, so those are dropped, the same as
+Clover's own page does.
+
+### What is left in data/specials.json
+
+Only what Clover has no field for: a photo per dish, an optional one-line
+note, the service hours and the card fee rate. The dish names, the prices and
+the sold out state are not duplicated there any more, so there is no second
+place to keep in step.
+
+### Checking it
+
+`GET /api/menu?audit=1` returns a read-only dump of every inventory row with
+its `hidden`, `available`, stock and categories. That is how the rule above
+was established, and it is how to re-check it if the online page and the
+website ever disagree.
+
 ## Known gaps
 
 - `index.html` still holds its own hardcoded copy of the weekly specials.
-  `data/specials.json` is now the source of truth for `/order` only. Rewiring
-  the home page to read it is a separate change, deliberately not bundled here.
+  Now that `/api/menu` reads the board straight from Clover, the home page
+  could read the same endpoint and stop being a second place to edit. That is
+  a separate change against `main`, deliberately not bundled here.
 - The ordering page is `noindex` while it is in preview.
+- No dish photos exist yet. Every plate falls back to the cafe mural shot,
+  and the alt text is left empty so the fallback is never labelled as food it
+  is not. Drop files into `assets/dishes/` and key them in
+  `data/specials.json`.
 
 ## What the live inventory turned up
 
-Found on Dec 7 against the real register, worth fixing in Clover rather than
-in code:
+Found on Dec 7 against the real register. These are Clover fixes, not code
+fixes:
 
-- **Tuesday's taco plate is marked sold out** in Clover
-  ("Tuesday Special - Street Taco's Plate"). Tomorrow cannot be pre-ordered
-  until someone flips it back in stock.
-- **No Loco Moco item exists**, so the standing Monday plate has nothing to
-  bind to and shows as not orderable.
-- **Two names disagree with the board.** Clover says "Street Taco's Plate"
-  where the board says "Carnitas Tacos", and "Burger & Fries" against
-  "Burgers & Fries". Both bind on price, and the API flags them with
-  `nameMismatch`, but aligning the names in Clover removes the guesswork.
-- **Clover holds several rows per special**, for example a Shoyu Chicken Bowl
-  at $8.32 beside a Shoyu Chicken plate at $14.56. Only the price says which
-  one the board means.
+- **Tuesday's taco plate is marked sold out.** "Tuesday Special - Street
+  Taco's Plate" is `hidden: false` (correctly on the board) but
+  `available: false`. The owner says it is not sold out, so this is a stale
+  out-of-stock left over from a previous day. Every other posted plate is
+  available. One toggle in Clover inventory puts Tuesday back on sale, and
+  the website follows within five minutes.
+- **Loco Moco is not on the board.** Both "Monday Special - Loco Moco Plate"
+  and its bowl are hidden and unavailable, which is correct if it is not
+  running. Nothing is broken; the day simply reads "not posted yet" until a
+  plate is unhidden for it.
+- **Clover holds several rows per dish**, for example a Shoyu Chicken Bowl at
+  $8.32 beside a Shoyu Chicken plate at $14.56. Both are now offered, the
+  larger as the headline plate and the smaller as a size beside it, instead
+  of one of them being guessed at and dropped.
+- **Duplicate and typo rows exist in inventory** (three `spaghetti` rows, a
+  `lettuce` beside a `1lb. Lettuce`, `Bread Puddibg`). None reach the website
+  because they are uncategorised, but they are worth tidying in Clover.
