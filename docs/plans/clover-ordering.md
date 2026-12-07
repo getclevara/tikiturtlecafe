@@ -95,17 +95,34 @@ cannot be mistaken for a today order at the printer.
 
 ## Go live
 
-1. Clover Dashboard > Account & Setup > **API tokens** > Create new token.
-   Read-only first, to prove the menu path with no write risk.
-2. Set on Vercel: `CLOVER_MERCHANT_ID=J7V41HE8XDP11`, `CLOVER_ENV=production`,
-   `CLOVER_API_TOKEN=...`, and leave `CLOVER_ORDERS_ENABLED` unset.
-   `/order` then runs on the real inventory and still cannot send an order.
-3. Widen the token to allow order writes, set `CLOVER_ORDERS_ENABLED=true`,
-   and place one real test order. Confirm it prints on the Mini 3 and appears
-   in the Orders app.
-4. Point the site's "Order Online" buttons at `/order` instead of
-   `clover.com/online-ordering/the-tiki-turtle-cafe-hilo`. Four links in
-   `index.html` (nav, hero, menu CTA, mobile dock) and one in `llms.txt`.
+Done, Dec 7 2026:
+
+1. **Clover API token created.** Named `tikiturtlehi website ordering`, Rest
+   API. Permissions, verified against the server after a reload: Inventory
+   read and write, Merchant read, Orders read and write. Nothing on Customers,
+   Employees or Payments.
+   Note: the Clover UI shows every box ticked straight after a save. That is
+   optimistic local state, not what was stored. Reload the page before
+   believing it.
+2. **Vercel env set** on `tikiturtlecafe`, all three environments:
+   `CLOVER_MERCHANT_ID`, `CLOVER_ENV=production`, `CLOVER_ORDERS_ENABLED=false`,
+   and `CLOVER_API_TOKEN` as a secret.
+3. **Verified on the preview** at
+   `tikiturtlecafe-git-clover-ordering-clevara.vercel.app/order`:
+   47 live items, 39 modifier groups, all with real Clover ids. A dry-run order
+   resolved the merchant's order type, read prices back from Clover, and built
+   the ticket without sending it.
+
+Left to do:
+
+4. Set `CLOVER_ORDERS_ENABLED=true`, redeploy, place one real test order and
+   confirm it prints on the Mini 3 and lands in the Orders app. **This is the
+   switch that starts printing real tickets.**
+5. Merge to `main`, then point the site's Order Online buttons at `/order`
+   instead of `clover.com/online-ordering/the-tiki-turtle-cafe-hilo`. Four
+   links in `index.html` (nav, hero, menu CTA, mobile dock) and one in
+   `llms.txt`. The live link will be `https://tikiturtlehi.com/order`.
+6. Drop the Order Pickup page's `noindex` once it is the real front door.
 
 ## Known gaps
 
@@ -113,3 +130,21 @@ cannot be mistaken for a today order at the printer.
   `data/specials.json` is now the source of truth for `/order` only. Rewiring
   the home page to read it is a separate change, deliberately not bundled here.
 - The ordering page is `noindex` while it is in preview.
+
+## What the live inventory turned up
+
+Found on Dec 7 against the real register, worth fixing in Clover rather than
+in code:
+
+- **Tuesday's taco plate is marked sold out** in Clover
+  ("Tuesday Special - Street Taco's Plate"). Tomorrow cannot be pre-ordered
+  until someone flips it back in stock.
+- **No Loco Moco item exists**, so the standing Monday plate has nothing to
+  bind to and shows as not orderable.
+- **Two names disagree with the board.** Clover says "Street Taco's Plate"
+  where the board says "Carnitas Tacos", and "Burger & Fries" against
+  "Burgers & Fries". Both bind on price, and the API flags them with
+  `nameMismatch`, but aligning the names in Clover removes the guesswork.
+- **Clover holds several rows per special**, for example a Shoyu Chicken Bowl
+  at $8.32 beside a Shoyu Chicken plate at $14.56. Only the price says which
+  one the board means.
