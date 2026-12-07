@@ -1,21 +1,24 @@
-// Shared by /api/menu (to draw the calendar) and /api/order (to check that a
-// requested pickup day is really one the cafe offers).
+// The pickup calendar, shared by /api/menu (to draw the board) and
+// /api/order (to check that a requested pickup day is one the cafe offers).
 //
-// Everything here is computed on Hawaii time. Vercel runs in UTC, ten hours
-// ahead of Hilo, so a naive new Date() would flip to tomorrow's plate at 2 PM
+// This file no longer knows what is cooking. The dish, the price and whether
+// it can still be made all come from Clover, because that is the one place
+// the cafe already keeps them up to date. All this does is lay out the days
+// and carry the few things Clover has no field for: a photo of the dish and
+// the service hours.
+//
+// Everything is computed on Hawaii time. Vercel runs in UTC, ten hours ahead
+// of Hilo, so a naive new Date() would flip to tomorrow's plate at 2 PM
 // local, right in the middle of service.
 
 import { readFile } from 'node:fs/promises';
 
-// The plate special rotates by weekday, and the cafe takes pickup orders up to
-// a week out (the same 7 day window set in Clover's online ordering settings).
-// So the page does not get one special, it gets an orderable calendar: every
-// weekday from today forward, each with the dish that is actually cooking.
-//
-// All of this is computed on Hawaii time. Vercel runs in UTC, which is ten
-// hours ahead of Hilo, so a naive new Date() would roll the menu over to
-// tomorrow's plate at 2 PM local.
+// The cafe takes pickup orders up to a week out, the same window set in
+// Clover's own online ordering settings.
 const ORDER_HORIZON_DAYS = 7;
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
 
 export function hiloToday(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -31,6 +34,30 @@ export function hiloToday(now = new Date()) {
 const isoDate = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+// Dish names get looked up across two systems that will never agree on
+// spacing or punctuation, so compare them stripped down to letters.
+export const dishKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+export async function specialsMeta() {
+  const url = new URL('../data/specials.json', import.meta.url);
+  const data = JSON.parse(await readFile(url, 'utf8'));
+  const photos = {};
+  const notes = {};
+  for (const [name, entry] of Object.entries(data.dishes || {})) {
+    if (entry && entry.image) photos[dishKey(name)] = entry.image;
+    if (entry && entry.note) notes[dishKey(name)] = entry.note;
+  }
+  return {
+    cardFeeRate: data.cardFeeRate || 0,
+    fallbackImage: data.fallbackImage || '',
+    doleWhip: data.doleWhip || '',
+    servedFrom: data.servedFrom || '',
+    servedTo: data.servedTo || '',
+    photos,
+    notes
+  };
+}
+
 function mondayOf(d) {
   const dow = d.getDay();
   const m = new Date(d);
@@ -38,51 +65,35 @@ function mondayOf(d) {
   return m;
 }
 
-export async function specialsPlan(now = new Date()) {
-  const url = new URL('../data/specials.json', import.meta.url);
-  const data = JSON.parse(await readFile(url, 'utf8'));
-  const fee = 1 + (data.cardFeeRate || 0);
+// Every weekday the cafe is open, from today out to the order horizon. No
+// dish attached yet: /api/menu fills that in from Clover.
+export function calendarDays(now = new Date()) {
   const today = hiloToday(now);
-
-  const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
-
+  const thisMonday = isoDate(mondayOf(today));
   const days = [];
   for (let i = 0; i <= ORDER_HORIZON_DAYS; i += 1) {
     const d = new Date(today);
     d.setDate(d.getDate() + i);
     const dow = d.getDay();
     if (dow === 0 || dow === 6) continue; // the cafe is closed weekends
-
-    const week = data.weeks[isoDate(mondayOf(d))] || null;
-    const entry = (week || data.standing).find((x) => x.day === dow);
-    if (!entry) continue;
-
     days.push({
       date: isoDate(d),
       weekday: dow,
-      dayName: dayNames[dow],
-      dateLabel: `${months[d.getMonth()]} ${d.getDate()}`,
-      name: entry.name,
-      note: entry.note || '',
-      image: entry.image || '',   // empty means no photo of this dish exists
-      cashPrice: entry.price,
-      price: Math.round(entry.price * fee * 100) / 100,
-      // posted=false means the board for that week is not up yet, so this is
-      // the standing plate and the dish can still change. Say so, do not fake it.
-      posted: Boolean(week),
+      dayName: DAY_NAMES[dow],
+      dateLabel: `${MONTHS[d.getMonth()]} ${d.getDate()}`,
       isToday: i === 0,
-      daysOut: i
+      daysOut: i,
+      // A Clover item says "Tuesday", not which Tuesday. The board it is
+      // posted on is this week's, so next week stays blank until the cafe
+      // puts it up. Promising a repeat of this week would be a guess.
+      thisWeek: isoDate(mondayOf(d)) === thisMonday
     });
   }
-
-  return {
-    fallbackImage: data.fallbackImage || '',
-    doleWhip: data.doleWhip,
-    servedFrom: data.servedFrom,
-    servedTo: data.servedTo,
-    horizonDays: ORDER_HORIZON_DAYS,
-    days
-  };
+  return days;
 }
 
+// Used by /api/order, which only needs to know the day is real and open.
+export async function specialsPlan(now = new Date()) {
+  const meta = await specialsMeta();
+  return { ...meta, horizonDays: ORDER_HORIZON_DAYS, days: calendarDays(now) };
+}

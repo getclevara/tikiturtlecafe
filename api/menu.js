@@ -1,13 +1,23 @@
 // GET /api/menu
 //
-// Returns the ordering menu as one normalized payload. When a Clover API token
-// is configured it is read live from the merchant's own inventory, so the cafe
-// keeps editing the menu in exactly one place: Clover. Without a token it
-// serves the committed fixture, which lets the whole ordering experience be
-// built and reviewed before any credential exists.
+// Returns the ordering menu as one normalized payload, read live from the
+// merchant's own Clover inventory so the cafe keeps editing the menu in
+// exactly one place. Without a token it serves the committed fixture.
+//
+// Clover publishes no API for the curated online menu, but it does not need
+// to: the cafe already encodes the whole thing in two item flags.
+//
+//   hidden  = false  this is on the board right now
+//   available = true   we can still make it
+//
+// 227 inventory rows collapse to the handful the hosted ordering page shows
+// by reading nothing but those two flags and the category. The week's plates
+// carry the weekday in the item name ("Tuesday Special - Street Taco's
+// Plate"), which is what binds a dish to a day. Nothing is hand maintained
+// on this side.
 
 import { readFile } from 'node:fs/promises';
-import { specialsPlan } from './_specials.js';
+import { calendarDays, specialsMeta, dishKey } from './_specials.js';
 import {
   cloverFetch,
   merchantId,
@@ -22,10 +32,12 @@ const CACHE_MS = 5 * 60 * 1000;
 let cache = { at: 0, payload: null };
 
 // Clover categories we are willing to publish, mapped onto how the page reads.
-// Anything in inventory that is not in a listed category stays off the website.
+// Anything in inventory that is not in a listed category stays off the
+// website: that is where the catering platters, the contract lunch packs, the
+// merch, the laundry line and the uncategorised bookkeeping rows live.
 const CATEGORY_MAP = [
-  // Not browsable. Collected separately and matched to the day's plate, so
-  // the board can never show Friday's special on a Monday.
+  // Not browsable. Collected separately and bound to a weekday, so the board
+  // can never show Friday's plate on a Monday.
   { match: /daily special|special/i, id: 'daily-special', name: "Today's Plate", image: '', blurb: '', hidden: true },
   { match: /sandwich|wrap/i, id: 'sandwiches', name: 'Sandwiches & Wraps', image: '/Bbq Sandwhich.png', blurb: 'Built to order, piled with Swiss, lettuce, tomato, red onion and sprouts.' },
   { match: /salad/i, id: 'salads', name: 'Salads', image: '/IMG_2858.jpg', blurb: 'Fresh greens with housemade sourdough croutons.' },
@@ -42,10 +54,28 @@ function bucketFor(categoryNames) {
   return null;
 }
 
+// "Tuesday Special - Street Taco's Plate" -> { weekday: 2, dish: "Street
+// Taco's Plate" }. The cafe has typed "Speical" and "Tuesday - Fish Tacos"
+// often enough that both have to parse. A row with no weekday and no dash is
+// not a day's plate: it is a bowl or side that runs alongside one, and it is
+// handled separately.
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const SPECIAL_NAME = /^\s*(sun|mon|tues|wednes|thurs|fri|satur)day\s*(?:specials?|speicals?)?\s*[-–—:]\s*(.+?)\s*$/i;
+
+export function parseSpecialName(name) {
+  const m = SPECIAL_NAME.exec(String(name || ''));
+  if (!m) return null;
+  const weekday = WEEKDAYS.indexOf(`${m[1].toLowerCase()}day`);
+  if (weekday < 0) return null;
+  // Clover names carry stray double spaces ("Shoyu  Chicken").
+  const dish = m[2].replace(/\s+/g, ' ').trim();
+  return dish ? { weekday, dish } : null;
+}
+
 async function liveMenu() {
   const mId = merchantId();
   const [items, groups] = await Promise.all([
-    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CmodifierGroups%2Ctags%2CitemStock&limit=1000`),
+    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CmodifierGroups&limit=1000`),
     cloverFetch(`/v3/merchants/${mId}/modifier_groups?expand=modifiers&limit=200`)
   ]);
 
@@ -99,93 +129,85 @@ async function fixtureMenu() {
   return JSON.parse(await readFile(url, 'utf8'));
 }
 
-const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+// Builds the orderable board: every open weekday from today out to the
+// horizon, each one carrying whatever Clover says is on it.
+//
+//   open      a plate is on the board and can still be made
+//   soldout   it is on the board but marked out of stock in Clover
+//   unposted  next week is not up yet, so there is nothing to promise
+export function buildBoard(specialItems, meta, now) {
+  const fee = 1 + (meta.cardFeeRate || 0);
+  const cashOf = (p) => Math.round((p / fee) * 100) / 100;
 
-// Words that say where a plate sits on the calendar or how it is served, not
-// what it is. Matching on them makes every special look like every other one.
-const NOISE = new Set([
-  'special', 'specials', 'plate', 'plates', 'bowl', 'bowls', 'combo', 'meal',
-  'the', 'a', 'an', 'and', 'with', 'w', 'daily', 'of', 'our',
-  'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'
-]);
-
-// Singular and plural are the same dish. Clover says "Burger & Fries", the
-// board says "Burgers & Fries", and a substring test calls that a miss.
-function keyWords(name) {
-  return new Set(
-    String(name || '')
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter(Boolean)
-      .map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w))
-      .filter((w) => !NOISE.has(w))
-  );
-}
-
-function matchDayToItem(day, items) {
-  const wantWords = keyWords(day.name);
-  if (!wantWords.size) return null;
-
-  let best = null;
-  for (const item of items) {
-    const haveWords = keyWords(item.name);
-    if (!haveWords.size) continue;
-
-    let shared = 0;
-    wantWords.forEach((w) => { if (haveWords.has(w)) shared += 1; });
-    if (!shared) continue;
-
-    let score = (shared / Math.min(wantWords.size, haveWords.size)) * 60;
-
-    // Price is the tie breaker name matching cannot be trusted for: Clover
-    // holds a Shoyu Chicken Bowl at $8.32 beside a Shoyu Chicken plate at
-    // $14.56, and only the price says which one the board means.
-    if (Math.abs(item.price - day.price) < 0.011) score += 40;
-    else if (Math.abs(item.price - day.price) < 1.5) score += 10;
-    else score -= 25;
-
-    if (item.available === false) score -= 5; // still offer it, but prefer stock
-
-    if (!best || score > best.score) best = { score, item };
+  // Group the week's plates by the weekday printed in their Clover name.
+  const byWeekday = new Map();
+  const anyDay = [];
+  for (const item of specialItems) {
+    const parsed = parseSpecialName(item.name);
+    const dish = parsed ? parsed.dish : item.name;
+    const key = dishKey(dish);
+    const option = {
+      itemId: item.id,
+      name: dish,
+      note: meta.notes[key] || '',
+      image: meta.photos[key] || '',
+      price: item.price,
+      cashPrice: cashOf(item.price),
+      available: item.available,
+      modifierGroups: item.modifierGroups
+    };
+    if (!parsed) { anyDay.push(option); continue; }
+    if (!byWeekday.has(parsed.weekday)) byWeekday.set(parsed.weekday, []);
+    byWeekday.get(parsed.weekday).push(option);
   }
 
-  if (!best || best.score < 45) return null;
+  // Biggest plate first: that is the headline, the rest are smaller sizes.
+  for (const list of byWeekday.values()) list.sort((a, b) => b.price - a.price);
+  anyDay.sort((a, b) => b.price - a.price);
 
-  // Bound, but the two names do not read the same. Worth telling someone, so
-  // the board and the register can be brought into line.
-  const a = squash(day.name);
-  const b = squash(best.item.name);
-  const exact = b.includes(a) || a.includes(b);
-  return { item: best.item, nameMismatch: !exact };
-}
+  const board = calendarDays(now).map((day) => {
+    // A Clover item names a weekday, not a date, so it only speaks for the
+    // week it was put up on.
+    const options = day.thisWeek ? (byWeekday.get(day.weekday) || []) : [];
+    const lead = options.find((o) => o.available) || options[0] || null;
+    if (!lead) {
+      return {
+        ...day,
+        status: 'unposted',
+        name: '',
+        note: '',
+        image: '',
+        price: null,
+        cashPrice: null,
+        itemId: null,
+        modifierGroups: [],
+        options: [],
+        orderable: false,
+        soldOut: false,
+        posted: false
+      };
+    }
+    return {
+      ...day,
+      status: lead.available ? 'open' : 'soldout',
+      name: lead.name,
+      note: lead.note,
+      image: lead.image,
+      price: lead.price,
+      cashPrice: lead.cashPrice,
+      itemId: lead.itemId,
+      modifierGroups: lead.modifierGroups,
+      options,
+      orderable: lead.available,
+      soldOut: !lead.available,
+      posted: true
+    };
+  });
 
-async function inventoryAudit() {
-  const mId = merchantId();
-  const [items, tags, cats] = await Promise.all([
-    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2Ctags%2CitemStock&limit=1000`),
-    cloverFetch(`/v3/merchants/${mId}/tags?expand=items&limit=200`),
-    cloverFetch(`/v3/merchants/${mId}/categories?limit=200`)
-  ]);
-  return {
-    itemCount: (items?.elements || []).length,
-    tags: (tags?.elements || []).map((t) => ({
-      id: t.id, name: t.name, showInReporting: t.showInReporting,
-      itemCount: (t.items?.elements || []).length
-    })),
-    categories: (cats?.elements || []).map((c) => ({ id: c.id, name: c.name, sortOrder: c.sortOrder })),
-    items: (items?.elements || []).map((i) => ({
-      id: i.id,
-      name: i.name,
-      price: centsToDollars(i.price || 0),
-      hidden: i.hidden === true,
-      available: i.available !== false,
-      deleted: i.deleted === true,
-      autoManage: i.autoManage === true,
-      stock: i.itemStock ? i.itemStock.quantity : null,
-      categories: (i.categories?.elements || []).map((c) => c.name),
-      tags: (i.tags?.elements || []).map((t) => t.name)
-    }))
-  };
+  // Bowls the kitchen keeps on whatever day it likes. They carry no weekday
+  // in Clover, so they ride alongside every posted day rather than claiming
+  // one.
+  return { board, anytime: anyDay.filter((o) => o.available) };
 }
 
 export default async function handler(req, res) {
@@ -198,37 +220,43 @@ export default async function handler(req, res) {
     if (req.query && req.query.audit && hasToken()) {
       return res.status(200).json(await inventoryAudit());
     }
+
     if (cache.payload && Date.now() - cache.at < CACHE_MS) {
       return res.status(200).json({ ...cache.payload, cached: true });
     }
 
     const menu = hasToken() ? await liveMenu() : await fixtureMenu();
-    const plan = await specialsPlan();
+    const meta = await specialsMeta();
 
     // Pull the specials out of the browsable menu and bind them to the days.
     const specialBucket = menu.categories.find((c) => c.id === 'daily-special');
     const specialItems = specialBucket ? specialBucket.items : [];
-    const categories = menu.categories.filter((c) => c.id !== 'daily-special');
 
-    plan.days = plan.days.map((day) => {
-      const hit = matchDayToItem(day, specialItems);
-      const item = hit ? hit.item : null;
-      return {
-        ...day,
-        itemId: item ? item.id : null,
-        itemName: item ? item.name : null,
-        nameMismatch: Boolean(hit && hit.nameMismatch),
-        modifierGroups: item ? item.modifierGroups : [],
-        soldOut: item ? item.available === false : false,
-        orderable: Boolean(item && item.available !== false)
-      };
-    });
+    // Everywhere else, an item Clover has marked unavailable is a retired row,
+    // not something that sold out at lunch: inventory holds a hundred of them.
+    // Clover's own hosted page drops them, so this does too. The day's plate
+    // is the one place a sold out item still gets shown, because there the
+    // customer needs to be told the kitchen cannot make it today.
+    const categories = menu.categories
+      .filter((c) => c.id !== 'daily-special')
+      .map((c) => ({ ...c, items: c.items.filter((i) => i.available) }))
+      .filter((c) => c.items.length > 0);
+
+    const { board: days, anytime } = buildBoard(specialItems, meta, new Date());
 
     const payload = {
       ...menu,
       categories,
       specialItems,
-      special: plan,
+      special: {
+        fallbackImage: meta.fallbackImage,
+        doleWhip: meta.doleWhip,
+        servedFrom: meta.servedFrom,
+        servedTo: meta.servedTo,
+        horizonDays: 7,
+        days,
+        anytime
+      },
       environment: cloverEnv(),
       ordering: hasToken(),
       cardFeeNote: 'Online prices include the 4% card fee. Pay cash at the cafe and the price drops.',
@@ -242,15 +270,47 @@ export default async function handler(req, res) {
     // Falling back beats showing a customer an empty menu.
     try {
       const fallback = await fixtureMenu();
+      const meta = await specialsMeta();
       return res.status(200).json({
         ...fallback,
         ordering: false,
         degraded: true,
-        special: await specialsPlan(),
+        special: {
+          fallbackImage: meta.fallbackImage,
+          doleWhip: meta.doleWhip,
+          servedFrom: meta.servedFrom,
+          servedTo: meta.servedTo,
+          horizonDays: 7,
+          days: buildBoard([], meta, new Date()).board,
+          anytime: []
+        },
         generatedAt: new Date().toISOString()
       });
     } catch {
       return res.status(status).json({ error: 'Menu is unavailable right now.' });
     }
   }
+}
+
+// Read only. Clover publishes no endpoint for the curated online menu, so
+// this is how the flags that stand in for one get checked against reality.
+async function inventoryAudit() {
+  const mId = merchantId();
+  const [items, cats] = await Promise.all([
+    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CitemStock&limit=1000`),
+    cloverFetch(`/v3/merchants/${mId}/categories?limit=200`)
+  ]);
+  return {
+    itemCount: (items?.elements || []).length,
+    categories: (cats?.elements || []).map((c) => ({ id: c.id, name: c.name, sortOrder: c.sortOrder })),
+    items: (items?.elements || []).map((i) => ({
+      id: i.id,
+      name: i.name,
+      price: centsToDollars(i.price || 0),
+      hidden: i.hidden === true,
+      available: i.available !== false,
+      stock: i.itemStock ? i.itemStock.quantity : null,
+      categories: (i.categories?.elements || []).map((c) => c.name)
+    }))
+  };
 }

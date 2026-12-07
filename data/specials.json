@@ -1,84 +1,19 @@
 {
-  "note": "Single source of truth for the weekly plate specials. Prices are CASH prices, the same numbers printed on the board and shown on the home page. The ordering API adds the 4% card fee because every online order is a card payment. 'image' is an optional photo of that exact dish, served from assets/dishes/. Leave it empty rather than pointing at a different dish: an empty value falls back to a neutral cafe photo, which beats showing the wrong food.",
+  "note": "Clover is the source of truth for what is cooking. The cafe already unhides the week's plates in Clover inventory (hidden = off the board, available = can still be made), so /api/menu reads the weekday and the dish straight off the item names and nothing here has to be kept in step. This file carries only what Clover has no field for: a photo of each dish and the service hours. Keys are matched case and punctuation insensitively against the Clover item name with the weekday prefix stripped off, so 'Street Taco's Plate' matches the Clover row 'Tuesday Special - Street Taco's Plate'. Leave image empty rather than pointing at a different dish: an empty value falls back to a neutral cafe photo, which beats showing the wrong food.",
   "cardFeeRate": 0.04,
   "doleWhip": "Pineapple and Vanilla daily, plus a weekly flavor",
   "servedFrom": "10:00",
   "servedTo": "14:00",
-  "weeks": {
-    "2026-12-07": [
-      {
-        "day": 1,
-        "name": "Corn Chowder Bowl",
-        "note": "",
-        "price": 10,
-        "image": ""
-      },
-      {
-        "day": 2,
-        "name": "Carnitas Tacos",
-        "note": "with beans & rice",
-        "price": 15,
-        "image": ""
-      },
-      {
-        "day": 3,
-        "name": "Shoyu Chicken",
-        "note": "",
-        "price": 14,
-        "image": ""
-      },
-      {
-        "day": 4,
-        "name": "Burgers & Fries",
-        "note": "",
-        "price": 15,
-        "image": ""
-      },
-      {
-        "day": 5,
-        "name": "Pastele Stew",
-        "note": "",
-        "price": 14,
-        "image": ""
-      }
-    ]
-  },
-  "standing": [
-    {
-      "day": 1,
-      "name": "Loco Moco",
-      "note": "",
-      "price": 14,
-      "image": ""
-    },
-    {
-      "day": 2,
-      "name": "Tacos, Rice & Beans",
-      "note": "Taco Tuesday",
-      "price": 15,
-      "image": ""
-    },
-    {
-      "day": 3,
-      "name": "Pepper Pork",
-      "note": "",
-      "price": 14,
-      "image": ""
-    },
-    {
-      "day": 4,
-      "name": "Steak Bites & Mashed Potatoes",
-      "note": "",
-      "price": 15,
-      "image": ""
-    },
-    {
-      "day": 5,
-      "name": "Chicken Katsu",
-      "note": "",
-      "price": 15,
-      "image": ""
-    }
-  ],
-  "fallbackImage": "/IMG_0479.jpg"
+  "fallbackImage": "/IMG_0479.jpg",
+  "dishes": {
+    "Corn Chowder Bowl": { "image": "", "note": "" },
+    "Street Taco's Plate": { "image": "", "note": "with rice & beans" },
+    "Shoyu Chicken": { "image": "", "note": "" },
+    "Shoyu Chicken Bowl": { "image": "", "note": "smaller portion" },
+    "Burger & Fries": { "image": "", "note": "" },
+    "Pastele Stew Plate": { "image": "", "note": "" },
+    "Pastele Stew Bowl": { "image": "", "note": "smaller portion" },
+    "Kalua Pork & Cabbage Bowl": { "image": "", "note": "" },
+    "Loco Moco Plate": { "image": "", "note": "" }
+  }
 }

@@ -109,6 +109,13 @@ a{color:inherit}
 .plate-foot{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
 .price-big{font-family:'Playfair Display',serif;font-size:2.1rem;font-weight:600;line-height:1}
 .price-big small{font-size:.8rem;font-family:'DM Sans',sans-serif;color:var(--ocean-light);display:block;font-weight:400;margin-top:.25rem}
+.sizes{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.9rem}
+.sizes button{font:600 .82rem/1 'DM Sans',sans-serif;color:var(--sand);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:.5rem .85rem;cursor:pointer;transition:background .18s ease-in-out,border-color .18s ease-in-out}
+.sizes button:hover{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.5)}
+.sizes button:disabled{opacity:.45;cursor:not-allowed}
+.plate.blank #plateName{opacity:.85}
+.rail-day .n.muted{opacity:.6;font-style:italic}
+@media (prefers-reduced-motion:reduce){.sizes button{transition:none}}
 .plate-art{position:relative;min-height:230px;background:#07485a}
 .plate-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 60%;opacity:.92}
 .plate-art::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,var(--ocean-deep) 2%,rgba(13,92,114,.5) 38%,transparent 72%)}
@@ -328,6 +335,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
             <div class="price-big" id="platePrice"></div>
             <button class="btn btn-coral" id="plateAdd" hidden></button>
           </div>
+          <div class="sizes" id="plateSizes" hidden></div>
         </div>
         <div class="plate-art"><img src="/IMG_9633.jpg" alt="" loading="eager"></div>
       </div>
@@ -476,13 +484,21 @@ footer a{color:var(--ocean-mid);font-weight:600}
     });
 
   /* ---------- today's plate ---------- */
-  // The server binds each day to a real Clover item, matching on name and
-  // price together. Name alone picks the wrong row when the register holds
-  // both a Shoyu Chicken Bowl and a Shoyu Chicken plate.
+  // Every day on the board is in one of three states, and the page says which
+  // one plainly rather than quietly hiding a day the kitchen cannot serve.
+  //
+  //   open      the plate is up and the kitchen can still make it
+  //   soldout   it is up, but Clover says it is gone
+  //   unposted  that week is not on the board yet
   function specialItemFor(day){
     if (!day || !day.itemId) return null;
     var list = state.menu.specialItems || [];
     for (var i = 0; i < list.length; i++) if (list[i].id === day.itemId) return list[i];
+    return null;
+  }
+  function itemById(id){
+    var list = state.menu.specialItems || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
     return null;
   }
 
@@ -491,39 +507,57 @@ footer a{color:var(--ocean-mid);font-weight:600}
     if (!sp || !sp.days.length) return;
     if (!state.day) state.day = sp.days[0];
     var day = state.day;
+    var unposted = day.status === 'unposted';
+
+    $('plate').classList.toggle('blank', unposted);
 
     $('plateEyebrow').textContent = day.isToday
       ? 'Today\u2019s plate \u00b7 ' + day.dayName
       : day.dayName + ', ' + day.dateLabel;
-    $('plateName').textContent = day.name;
 
-    var line = day.note ? day.note.charAt(0).toUpperCase() + day.note.slice(1) + '. ' : '';
-    line += day.isToday ? 'Served hot until 2 PM, while it lasts.' : 'Pick it up any time from 10:30 AM to 2 PM.';
-    if (!day.posted) line += ' This week\u2019s board is not up yet, so the plate may change.';
-    if (day.soldOut) line = 'Sold out for ' + (day.isToday ? 'today' : day.dayName) + '. The rest of the menu is still on.';
+    $('plateName').textContent = unposted ? 'Plate not posted yet' : day.name;
+
+    var line;
+    if (unposted){
+      line = 'We put each week\u2019s plates up a few days ahead. Everything else on the menu can still be pre-ordered for ' +
+        day.dayName + ', and the plate goes live here as soon as it is set.';
+    } else if (day.soldOut){
+      line = 'Sold out for ' + (day.isToday ? 'today' : day.dayName) + '. The rest of the menu is still on.';
+    } else {
+      line = day.note ? day.note.charAt(0).toUpperCase() + day.note.slice(1) + '. ' : '';
+      line += day.isToday ? 'Served hot until 2 PM, while it lasts.' : 'Pick it up any time from 10:30 AM to 2 PM.';
+    }
     $('plateSub').textContent = line;
 
-    $('platePrice').innerHTML = money(day.price) + '<small>' + money(day.cashPrice) + ' cash at the counter</small>';
+    // No price on a day with no plate. An invented number is worse than none.
+    $('platePrice').innerHTML = unposted
+      ? ''
+      : money(day.price) + '<small>' + money(day.cashPrice) + ' cash at the counter</small>';
 
     // Only ever show a photo of the dish being sold. With no photo of its own
     // the hero falls back to a cafe shot, never to a different plate.
     var art = document.querySelector('.plate-art img');
     if (art){
-      var fallback = state.menu.special.fallbackImage || '/IMG_0479.jpg';
-      var src = day.image || fallback;
+      var fallback = sp.fallbackImage || '/IMG_0479.jpg';
+      var src = (!unposted && day.image) ? day.image : fallback;
       if (art.getAttribute('src') !== encodeURI(src)) art.setAttribute('src', encodeURI(src));
       // Only name the food when the photo is actually of the food. The
       // fallback is a shot of the cafe and must not be labelled as a dish.
-      art.alt = day.image ? day.name : '';
+      art.alt = (!unposted && day.image) ? day.name : '';
     }
 
     var match = specialItemFor(day);
     var btn = $('plateAdd');
     btn.hidden = false;
-    if (day.soldOut){
+    var toMenu = function(){ document.getElementById('menu').scrollIntoView({behavior:'smooth'}); };
+    if (unposted){
+      btn.className = 'btn btn-ghost';
+      btn.textContent = 'Order the rest of the menu';
+      btn.onclick = toMenu;
+    } else if (day.soldOut){
       btn.className = 'btn btn-ghost';
       btn.textContent = 'Sold out, see the full menu';
-      btn.onclick = function(){ document.getElementById('menu').scrollIntoView({behavior:'smooth'}); };
+      btn.onclick = toMenu;
     } else if (match && state.menu.ordering && canOrderFor(day)){
       btn.className = 'btn btn-coral';
       btn.textContent = day.isToday ? 'Add to order' : 'Pre-order this plate';
@@ -531,20 +565,57 @@ footer a{color:var(--ocean-mid);font-weight:600}
     } else {
       btn.className = 'btn btn-ghost';
       btn.textContent = 'See the full menu';
-      btn.onclick = function(){ document.getElementById('menu').scrollIntoView({behavior:'smooth'}); };
+      btn.onclick = toMenu;
     }
 
+    paintSizes(day);
     paintRail();
+  }
+
+  // The kitchen sells some plates in more than one size, and some bowls run
+  // on whatever day they like. Both are real things a customer can order, so
+  // both get offered here instead of being dropped.
+  function paintSizes(day){
+    var box = $('plateSizes');
+    var opts = [];
+    if (day.status !== 'unposted'){
+      (day.options || []).forEach(function(o){ if (o.itemId !== day.itemId) opts.push(o); });
+    }
+    (state.menu.special.anytime || []).forEach(function(o){ opts.push(o); });
+
+    if (!opts.length || !state.menu.ordering || !canOrderFor(day)){
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = opts.map(function(o, i){
+      return '<button type="button" data-size="' + i + '"' + (o.available ? '' : ' disabled') + '>' +
+        esc(o.name) + ' \u00b7 ' + money(o.price) + (o.available ? '' : ' \u00b7 sold out') + '</button>';
+    }).join('');
+    box.onclick = function(ev){
+      var b = ev.target.closest('button[data-size]');
+      if (!b || b.disabled) return;
+      var item = itemById(opts[Number(b.getAttribute('data-size'))].itemId);
+      if (item) openSheet(item);
+    };
   }
 
   function paintRail(){
     var sp = state.menu.special;
     $('rail').innerHTML = sp.days.map(function(d, i){
       var on = state.day && state.day.date === d.date;
+      var unposted = d.status === 'unposted';
+      var name = unposted
+        ? '<div class="n muted">Not posted yet</div>'
+        : '<div class="n">' + esc(d.name) + '</div>';
+      var foot = unposted
+        ? 'Menu to come'
+        : money(d.price) + (d.soldOut ? ' \u00b7 sold out' : '');
       return '<button type="button" class="rail-day' + (on ? ' now' : '') + '" data-day="' + i + '" aria-pressed="' + on + '">' +
         '<div class="d">' + (d.isToday ? 'Today' : d.dayName.slice(0,3) + ' ' + d.dateLabel) + '</div>' +
-        '<div class="n">' + esc(d.name) + '</div>' +
-        '<div class="p">' + money(d.price) + (d.soldOut ? ' \u00b7 sold out' : (d.posted ? '' : ' \u00b7 usual plate')) + '</div></button>';
+        name +
+        '<div class="p">' + foot + '</div></button>';
     }).join('');
   }
 
