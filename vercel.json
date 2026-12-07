@@ -3,7 +3,7 @@
   "outputDirectory": ".",
   "cleanUrls": true,
   "functions": {
-    "api/*.js": { "runtime": "nodejs20.x", "maxDuration": 15 }
+    "api/*.js": { "maxDuration": 15 }
   },
   "headers": [
     {
