@@ -888,7 +888,12 @@ footer a{color:var(--ocean-mid);font-weight:600}
       unit: sheetUnit(),
       qty: state.sheetQty,
       mods: mods.map(function(m){ return { id:m.id, name:m.name, price:m.price||0 }; }),
-      note: noteEl ? noteEl.value.trim() : ''
+      note: noteEl ? noteEl.value.trim() : '',
+      // A daily plate belongs to the day it was picked from. Sandwiches and
+      // drinks carry nothing here and can go any day.
+      plateDay: itemById(state.sheetItem.id) && state.day
+        ? { weekday: state.day.weekday, dayName: state.day.dayName, dateLabel: state.day.dateLabel }
+        : null
     });
     hide($('sheet'));
     paintCart();
@@ -925,15 +930,27 @@ footer a{color:var(--ocean-mid);font-weight:600}
     var day = state.day;
     var slots = pickupSlots(day);
     var canOrder = canOrderFor(day);
+    // Plates in the cart that belong to a different day than the one picked.
+    // Caught here so the customer sees it the moment they change the day,
+    // not when they tap Pay. The server refuses it as well.
+    var wrongDay = state.cart.filter(function(l){
+      return l.plateDay && day && l.plateDay.weekday !== day.weekday;
+    });
     var takingCard = payOn() && canOrder && state.menu.ordering && !pay.failed;
 
+    if (wrongDay.length) takingCard = false;
     $('cardPay').hidden = !takingCard;
     if (takingCard){
       $('payAmount').textContent = pay.mounted ? money(cartTotal()) : 'loading...';
       mountCard();
     }
 
-    body.innerHTML = '<div id="orderErr"></div>' +
+    body.innerHTML = '<div id="orderErr">' + (wrongDay.length
+        ? '<div class="err" role="alert">' + wrongDay.map(function(l){
+            return esc(l.name) + ' is the ' + esc(l.plateDay.dayName) + ' special. Pick ' +
+              esc(l.plateDay.dayName + ', ' + l.plateDay.dateLabel) + ' as the pickup day, or remove it.';
+          }).join('<br>') + '</div>'
+        : '') + '</div>' +
       state.cart.map(function(l){
         return '<div class="line"><span class="q">' + l.qty + '</span><div class="mid">' +
           '<div class="nm">' + esc(l.name) + '</div>' +
@@ -969,6 +986,10 @@ footer a{color:var(--ocean-mid);font-weight:600}
       place.disabled = true;
       place.textContent = 'Not connected to the register';
       $('payNote').textContent = 'This is a preview build. Once the register token is added, this button sends the ticket to the kitchen printer.';
+    } else if (wrongDay.length){
+      place.disabled = true;
+      place.textContent = 'Pickup day does not match';
+      $('payNote').textContent = 'Change the pickup day above, or remove the special from your order.';
     } else if (!canOrder){
       place.disabled = true;
       place.textContent = 'Too late for today';
