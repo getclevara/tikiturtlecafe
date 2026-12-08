@@ -115,11 +115,16 @@ async function pickupOrderTypeId(mId) {
   if (orderTypeCache.id && Date.now() - orderTypeCache.at < 30 * 60 * 1000) return orderTypeCache.id;
   try {
     const types = await cloverFetch(`/v3/merchants/${mId}/order_types?limit=100`);
-    const list = (types?.elements || []).filter((t) => t && !t.deleted);
+    // The cafe has no curbside or delivery, so those types are never used even
+    // if their label says "online". Counter pickup wins over a generic online type.
+    const list = (types?.elements || []).filter(
+      (t) => t && !t.deleted && !/curb|deliver/i.test(t.label || '')
+    );
     const match =
-      list.find((t) => /online/i.test(t.label || '')) ||
       list.find((t) => /pick\s*up|pickup|to.?go|take.?out/i.test(t.label || '')) ||
+      list.find((t) => /online/i.test(t.label || '')) ||
       list[0];
+    console.log('order type for web orders:', match?.label || 'none');
     orderTypeCache = { at: Date.now(), id: match?.id || null };
     return orderTypeCache.id;
   } catch {
