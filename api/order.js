@@ -35,7 +35,10 @@ const BULLET = '\u00b7';
 const MAX_LINE_ITEMS = 40;
 const MAX_QUANTITY = 20;
 
+// Every refusal is logged with what the customer was told, so a failed
+// order can be traced in the Vercel logs. No card data ever reaches here.
 function bad(res, message) {
+  console.warn('[order] refused 400:', message);
   return res.status(400).json({ error: message });
 }
 
@@ -368,6 +371,7 @@ export default async function handler(req, res) {
         // Void it back out. An unpaid order left sitting in the register
         // turns into a ticket somebody cooks by mistake.
         await voidOrder(mId, orderId);
+        console.warn('[pay] charge failed 402:', { declined: Boolean(payment.declined), message: payment.message });
         return res.status(402).json({
           error: payment.message,
           declined: Boolean(payment.declined),
@@ -405,6 +409,7 @@ export default async function handler(req, res) {
         }))
       : { sent: false };
 
+    console.log('[order] sent', { orderId, paid: Boolean(payment?.paid), printed });
     return res.status(201).json({
       orderId,
       printed,
@@ -423,6 +428,7 @@ export default async function handler(req, res) {
     });
   } catch (err) {
     const status = err instanceof CloverError ? err.status : 500;
+    console.error('[order] failed', status, err?.message || err);
     return res.status(status).json({ error: 'We could not send that order. Please call the cafe at (808) 935-8534.' });
   }
 }

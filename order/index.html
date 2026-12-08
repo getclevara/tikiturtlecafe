@@ -993,7 +993,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
             ? '<select class="field" id="cTime">' + slots.map(function(m,i){ return '<option value="' + fmtMin(m) + '">' + (day.isToday && i===0 ? 'Soonest (about ' + fmtMin(m) + ')' : fmtMin(m)) + '</option>'; }).join('') + '</select>'
             : '<input class="field" id="cTime" value="Choose another pickup day above" readonly aria-readonly="true">') +
         '</div>' +
-        '<div class="mg"><label class="lb" for="cNote">Order notes</label><input class="field" id="cNote" maxlength="200" placeholder="Parking in front, calling from the car..."></div>' +
+        '<div class="mg"><label class="lb" for="cNote">Order notes</label><input class="field" id="cNote" maxlength="200" placeholder="Anything we should know?"></div>' +
       '</div>';
 
     var place = $('placeBtn');
@@ -1082,6 +1082,8 @@ footer a{color:var(--ocean-mid);font-weight:600}
 
   /* Every checkout error goes through here so it is always on screen. */
   function showError(box, text){
+    // Tell the server what the customer saw, so failures show up in the logs.
+    try { navigator.sendBeacon('/api/report', JSON.stringify({ text: text, items: state.cart.length })); } catch (e){}
     box.innerHTML = '<div class="err" role="alert">' + esc(text) + '</div>';
     box.scrollIntoView({ block:'center', behavior:'smooth' });
   }
