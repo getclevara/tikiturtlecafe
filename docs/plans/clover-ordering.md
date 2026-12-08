@@ -236,6 +236,37 @@ its `hidden`, `available`, stock, categories and labels. That is how the rule ab
 was established, and it is how to re-check it if the online page and the
 website ever disagree.
 
+## Order alerts
+
+Clover does not email the cafe for an order created through the API. The
+mails the owner used to get came from Clover's own hosted storefront, which
+this page does not go through. Confirmed on Dec 7: a real test order
+(`MFCQGDK7QTJS2`) reached the register and printed, and no mail arrived.
+
+So the kitchen printer was the only alert, and a printer that is asleep or
+out of paper loses an order quietly. `api/_notify.js` is the backup: on every
+order it mails the cafe the same thing the ticket says, with the pickup day
+first, and it names the case where Clover took the order but the printer did
+not answer.
+
+It is inert until three variables are set, so a deployment without them
+behaves exactly as before:
+
+| Variable | What it is |
+| --- | --- |
+| `RESEND_API_KEY` | key from resend.com |
+| `ORDER_ALERT_FROM` | sender, on a domain verified with the provider |
+| `ORDER_ALERT_TO` | one address, or several separated by commas |
+
+Sending needs DNS: `tikiturtlehi.com` is on GoDaddy (`ns43/ns44.domaincontrol.com`)
+and carries no MX, so the provider's SPF, DKIM and return-path records have
+to be added there. That matters more than usual here because the cafe's own
+mail is `hiloarc.org`, behind Proofpoint, which is strict about unaligned
+senders. An alert that lands in quarantine is not an alert.
+
+The send never blocks an order: it runs after Clover has accepted it, it
+never throws, and `emailed` in the response says whether it went.
+
 ## Known gaps
 
 - `index.html` still holds its own hardcoded copy of the weekly specials.

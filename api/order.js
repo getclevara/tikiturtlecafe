@@ -22,6 +22,7 @@ import {
   CloverError
 } from './_clover.js';
 import { specialsPlan } from './_specials.js';
+import { orderAlert, sendOrderAlert, alertConfigured } from './_notify.js';
 
 const BULLET = '\u00b7';
 const MAX_LINE_ITEMS = 40;
@@ -105,15 +106,25 @@ export default async function handler(req, res) {
 
     // Read the real menu back from Clover so a tampered cart cannot invent an
     // item, a price, or a modifier.
-    const [inventory, orderTypeId] = await Promise.all([
+    const [inventory, orderTypeId, groups] = await Promise.all([
       cloverFetch(`/v3/merchants/${mId}/items?expand=modifierGroups%2Ctags%2Ccategories&limit=1000`),
-      pickupOrderTypeId(mId)
+      pickupOrderTypeId(mId),
+      // Only needed to name the modifiers in the alert. Skipped when nobody
+      // is being alerted, so an unconfigured deployment makes no extra call.
+      alertConfigured()
+        ? cloverFetch(`/v3/merchants/${mId}/modifier_groups?expand=modifiers&limit=200`).catch(() => null)
+        : Promise.resolve(null)
     ]);
+    const modifierNames = new Map();
+    for (const g of groups?.elements || []) {
+      for (const m of g.modifiers?.elements || []) modifierNames.set(m.id, m.name);
+    }
     const catalog = new Map(
       (inventory?.elements || []).filter(isSellable).map((item) => [item.id, item])
     );
 
     const lineItems = [];
+    const alertLines = [];
     let subtotal = 0;
 
     for (const line of cart) {
@@ -137,6 +148,13 @@ export default async function handler(req, res) {
         });
       }
       subtotal += centsToDollars(item.price) * Number(line.quantity);
+      alertLines.push({
+        name: item.name,
+        quantity: Number(line.quantity),
+        price: centsToDollars(item.price),
+        modifiers: modifierIds.map((id) => modifierNames.get(id)).filter(Boolean),
+        note: clean(line.note, 120)
+      });
     }
 
     const payload = {
@@ -188,9 +206,16 @@ export default async function handler(req, res) {
       printed = false;
     }
 
+    // Backup alert. After the order is safe in Clover, never in front of it.
+    const alert = await sendOrderAlert(orderAlert({
+      orderId, day, pickupAt, customerName, customerPhone,
+      note: orderNote, lines: alertLines, subtotal, printed
+    }));
+
     return res.status(201).json({
       orderId,
       printed,
+      emailed: alert.sent,
       estimatedSubtotal: Math.round(subtotal * 100) / 100,
       pickupDate: day.date,
       preOrder: !day.isToday,
