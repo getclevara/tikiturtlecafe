@@ -132,7 +132,8 @@ a{color:inherit}
 .btn-full{width:100%;padding:1rem}
 
 /* week rail */
-.rail{display:flex;gap:.6rem;margin-top:1.1rem;overflow-x:auto;padding-bottom:.4rem;scrollbar-width:none}
+.rail-lead{margin:1.1rem 0 0;font-size:.74rem;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--text-mute)}
+.rail{display:flex;gap:.6rem;margin-top:.55rem;overflow-x:auto;padding-bottom:.4rem;scrollbar-width:none}
 .rail::-webkit-scrollbar{display:none}
 .rail-day{
   flex:none;min-width:128px;background:var(--cream);border:1px solid var(--line);
@@ -338,6 +339,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
         </div>
         <div class="plate-art"><img src="/IMG_9633.jpg" alt="" loading="eager"></div>
       </div>
+      <p class="rail-lead" id="railLead"></p>
       <div class="rail" id="rail" aria-label="This week's plate specials"></div>
     </div>
   </section>
@@ -449,6 +451,20 @@ footer a{color:var(--ocean-mid);font-weight:600}
     if (!day.isToday) return true;
     return pickupSlots(day).length > 0;
   }
+  // Today stops being orderable before the doors shut: the last pickup is
+  // 1:50 and the kitchen needs its 20 minutes.
+  function closedForToday(day){
+    return Boolean(day && day.isToday && !canOrderFor(day));
+  }
+  // The hero should always hold something a customer can actually buy. Once
+  // today's kitchen is done, that is the next day it can cook.
+  function firstOrderableIndex(){
+    var days = state.menu.special.days;
+    for (var i = 0; i < days.length; i++){
+      if (days[i].orderable && canOrderFor(days[i])) return i;
+    }
+    return 0;
+  }
   function paintStatus(){
     var el = $('status'), tx = $('statusText');
     el.hidden = false;
@@ -505,7 +521,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
   function paintPlate(){
     var sp = state.menu && state.menu.special;
     if (!sp || !sp.days.length) return;
-    if (!state.day) state.day = sp.days[0];
+    if (!state.day) state.day = sp.days[firstOrderableIndex()];
     var day = state.day;
     var unposted = day.status === 'unposted';
     var instore = day.status === 'instore';
@@ -514,7 +530,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
 
     $('plateEyebrow').textContent = day.isToday
       ? 'Today\u2019s plate \u00b7 ' + day.dayName
-      : day.dayName + ', ' + day.dateLabel;
+      : 'Order ahead \u00b7 ' + day.dayName + ', ' + day.dateLabel;
 
     $('plateName').textContent = unposted ? 'Plate not posted yet' : day.name;
 
@@ -522,6 +538,8 @@ footer a{color:var(--ocean-mid);font-weight:600}
     if (unposted){
       line = 'We put each week\u2019s plates up a few days ahead. Everything else on the menu can still be pre-ordered for ' +
         day.dayName + ', and the plate goes live here as soon as it is set.';
+    } else if (closedForToday(day)){
+      line = 'Today\u2019s kitchen is closed. Order ahead for another day and it will be hot at pickup.';
     } else if (day.soldOut){
       line = 'Sold out for ' + (day.isToday ? 'today' : day.dayName) + '. The rest of the menu is still on.';
     } else if (instore){
@@ -530,7 +548,9 @@ footer a{color:var(--ocean-mid);font-weight:600}
         'Everything else on the menu can still be ordered here.';
     } else {
       line = day.note ? day.note.charAt(0).toUpperCase() + day.note.slice(1) + '. ' : '';
-      line += day.isToday ? 'Served hot until 2 PM, while it lasts.' : 'Pick it up any time from 10:30 AM to 2 PM.';
+      line += day.isToday
+        ? 'Served hot until 2 PM, while it lasts.'
+        : 'Pick it up any time from 10:30 AM to 2 PM.';
     }
     $('plateSub').textContent = line;
 
@@ -561,6 +581,11 @@ footer a{color:var(--ocean-mid);font-weight:600}
       btn.className = 'btn btn-ghost';
       btn.textContent = 'Order the rest of the menu';
       btn.onclick = toMenu;
+    } else if (closedForToday(day)){
+      // Never leave a customer on a day nothing can be cooked for.
+      btn.className = 'btn btn-coral';
+      btn.textContent = 'Order ahead instead';
+      btn.onclick = function(){ selectDay(firstOrderableIndex()); };
     } else if (day.soldOut){
       btn.className = 'btn btn-ghost';
       btn.textContent = 'Sold out, see the full menu';
@@ -570,8 +595,11 @@ footer a{color:var(--ocean-mid);font-weight:600}
       btn.textContent = 'Counter only, see what you can order';
       btn.onclick = toMenu;
     } else if (match && state.menu.ordering && canOrderFor(day)){
+      var soonest = pickupSlots(day)[0];
       btn.className = 'btn btn-coral';
-      btn.textContent = day.isToday ? 'Add to order' : 'Pre-order this plate';
+      btn.textContent = day.isToday
+        ? 'Order now \u00b7 ready about ' + fmtMin(soonest)
+        : 'Order ahead for ' + day.dayName;
       btn.onclick = function(){ openSheet(match); };
     } else {
       btn.className = 'btn btn-ghost';
@@ -616,6 +644,12 @@ footer a{color:var(--ocean-mid);font-weight:600}
 
   function paintRail(){
     var sp = state.menu.special;
+    var lead = $('railLead');
+    if (lead){
+      lead.textContent = closedForToday(sp.days[0])
+        ? 'Closed for today \u00b7 pick a day to order ahead'
+        : 'Ordering ahead? Pick any day this week';
+    }
     $('rail').innerHTML = sp.days.map(function(d, i){
       var on = state.day && state.day.date === d.date;
       var unposted = d.status === 'unposted';
@@ -624,6 +658,8 @@ footer a{color:var(--ocean-mid);font-weight:600}
         : '<div class="n">' + esc(d.name) + '</div>';
       var foot = unposted
         ? 'Menu to come'
+        : closedForToday(d)
+          ? 'Kitchen closed'
         : d.soldOut
           ? money(d.price) + ' \u00b7 sold out'
           : d.status === 'instore'
