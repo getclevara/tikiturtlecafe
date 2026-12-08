@@ -1251,6 +1251,12 @@ body.modal-open .checkout-bar{display:none}
           showError(paymentProblem ? $('cardErr') : err,
             (paymentProblem ? 'Your order did not go through. ' : '') +
             (res.body.error || 'That did not go through.'));
+          // When the register itself refuses the order, give people a way to
+          // still order right now instead of a dead end.
+          if (res.status >= 500){
+            err.insertAdjacentHTML('beforeend',
+              '<a class="btn btn-coral btn-full" style="margin-top:.7rem" href="https://www.clover.com/online-ordering/the-tiki-turtle-cafe-hilo">Order on our Clover page instead</a>');
+          }
           reset();
           return;
         }
