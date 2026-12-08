@@ -329,7 +329,8 @@ ecommerce token pair per merchant, so generating a new one invalidates the
 old.
 
 Turning `CLOVER_PAY_ENABLED` off puts the cafe back on pay at pickup with no
-code change and no deploy.
+code change. Vercel only reads a changed variable on the next deployment, so
+redeploy after flipping it.
 
 ### Two things the Clover docs do not settle
 
