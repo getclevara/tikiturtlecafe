@@ -22,7 +22,7 @@ import {
   CloverError
 } from './_clover.js';
 import { specialsPlan } from './_specials.js';
-import { orderAlert, sendOrderAlert, alertConfigured } from './_notify.js';
+import { orderAlert, sendOrderAlert } from './_notify.js';
 
 const BULLET = '\u00b7';
 const MAX_LINE_ITEMS = 40;
@@ -109,15 +109,15 @@ export default async function handler(req, res) {
     const [inventory, orderTypeId, groups] = await Promise.all([
       cloverFetch(`/v3/merchants/${mId}/items?expand=modifierGroups%2Ctags%2Ccategories&limit=1000`),
       pickupOrderTypeId(mId),
-      // Only needed to name the modifiers in the alert. Skipped when nobody
-      // is being alerted, so an unconfigured deployment makes no extra call.
-      alertConfigured()
-        ? cloverFetch(`/v3/merchants/${mId}/modifier_groups?expand=modifiers&limit=200`).catch(() => null)
-        : Promise.resolve(null)
+      cloverFetch(`/v3/merchants/${mId}/modifier_groups?expand=modifiers&limit=200`)
     ]);
-    const modifierNames = new Map();
+    // Every modifier the register knows, with the group it belongs to and
+    // whether the cafe is actually offering it today.
+    const modifiers = new Map();
     for (const g of groups?.elements || []) {
-      for (const m of g.modifiers?.elements || []) modifierNames.set(m.id, m.name);
+      for (const m of g.modifiers?.elements || []) {
+        if (m?.id) modifiers.set(m.id, { name: m.name, groupId: g.id, available: m.available !== false });
+      }
     }
     const catalog = new Map(
       (inventory?.elements || []).filter(isSellable).map((item) => [item.id, item])
@@ -140,6 +140,22 @@ export default async function handler(req, res) {
         ? line.modifierIds.filter((id) => typeof id === 'string' && id.length > 3).slice(0, 12)
         : [];
 
+      // A browser can send any id it likes, so check each one against the
+      // register: it has to exist, belong to a group this item carries, and
+      // be something the cafe is offering. Four of the five taco meats were
+      // switched off on Dec 7, and nothing here was stopping an order for
+      // one of them.
+      const itemGroups = new Set((item.modifierGroups?.elements || []).map((g) => g.id));
+      for (const id of modifierIds) {
+        const mod = modifiers.get(id);
+        if (!mod || !itemGroups.has(mod.groupId)) {
+          return bad(res, `That choice is not on the menu for ${item.name}.`);
+        }
+        if (!mod.available) {
+          return bad(res, `${mod.name} is off the menu today. Please pick another option.`);
+        }
+      }
+
       for (let n = 0; n < Number(line.quantity); n += 1) {
         lineItems.push({
           item: { id: item.id },
@@ -152,7 +168,7 @@ export default async function handler(req, res) {
         name: item.name,
         quantity: Number(line.quantity),
         price: centsToDollars(item.price),
-        modifiers: modifierIds.map((id) => modifierNames.get(id)).filter(Boolean),
+        modifiers: modifierIds.map((id) => modifiers.get(id)?.name).filter(Boolean),
         note: clean(line.note, 120)
       });
     }
