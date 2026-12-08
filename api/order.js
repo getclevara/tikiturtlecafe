@@ -283,11 +283,13 @@ export default async function handler(req, res) {
       }
 
       // Clover's total is what gets charged, but only if it matches the
-      // figure on the customer's screen. These should be identical: the
-      // cafe's prices already carry the card fee and the register is not
-      // adding tax on top. If that ever stops being true, this catches it on
-      // the first order instead of quietly overcharging somebody, and the
-      // log line says by exactly how much.
+      // figure on the customer's screen. The page adds Hawaii GE using the
+      // rates /api/menu reads from Clover, so the two should agree to the
+      // cent. If they ever drift, a tax rate changed or rounding differs,
+      // this refuses the order instead of charging somebody more than they
+      // were shown, and the log line says by exactly how much. It caught
+      // exactly that on Dec 7: a $1.04 quote against a $1.09 register total,
+      // before the page showed GE at all.
       if (Number.isFinite(dueCents) && dueCents > 0 && Math.abs(dueCents - agreedCents) > 1) {
         console.error('[pay] register total does not match the quoted total', {
           register: dueCents, quoted: agreedCents

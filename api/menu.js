@@ -77,12 +77,37 @@ export function parseSpecialName(name) {
   return dish ? { weekday, dish } : null;
 }
 
+// Clover adds Hawaii GE on top of the item price at the register, so the
+// page has to show it or the customer is quoted one number and charged
+// another. Read from Clover, never hardcoded, so a rate change made in the
+// dashboard carries through on its own.
+//
+// Clover stores a rate as percent times 100,000: 4.712% is 471200. An item
+// either uses the merchant's default rates or its own list.
+const RATE_SCALE = 10000000;
+
+function defaultTaxRates(taxes) {
+  return (taxes?.elements || [])
+    .filter((t) => t && t.isDefault && !t.deleted && Number(t.rate) > 0)
+    .reduce((sum, t) => sum + Number(t.rate), 0);
+}
+
+export function itemTaxRate(item, defaultRate) {
+  const own = item?.taxRates?.elements;
+  const raw = item?.defaultTaxRates === false
+    ? (own || []).reduce((sum, t) => sum + (Number(t?.rate) || 0), 0)
+    : defaultRate;
+  return Math.round((raw / RATE_SCALE) * 1e6) / 1e6;
+}
+
 async function liveMenu() {
   const mId = merchantId();
-  const [items, groups] = await Promise.all([
-    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CmodifierGroups%2Ctags&limit=1000`),
-    cloverFetch(`/v3/merchants/${mId}/modifier_groups?expand=modifiers&limit=200`)
+  const [items, groups, taxes] = await Promise.all([
+    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CmodifierGroups%2Ctags%2CtaxRates&limit=1000`),
+    cloverFetch(`/v3/merchants/${mId}/modifier_groups?expand=modifiers&limit=200`),
+    cloverFetch(`/v3/merchants/${mId}/tax_rates?limit=100`)
   ]);
+  const defaultTax = defaultTaxRates(taxes);
 
   const modifierGroups = {};
   for (const g of groups?.elements || []) {
@@ -118,6 +143,7 @@ async function liveMenu() {
       price: centsToDollars(item.price),
       available: item.available !== false,
       counterOnly: isCounterOnly(item),
+      taxRate: itemTaxRate(item, defaultTax),
       modifierGroups: (item.modifierGroups?.elements || []).map((g) => g.id).filter((id) => modifierGroups[id])
     });
   }
@@ -166,6 +192,7 @@ export function buildBoard(specialItems, meta, now) {
       cashPrice: cashOf(item.price),
       available: item.available,
       counterOnly: item.counterOnly === true,
+      taxRate: item.taxRate || 0,
       modifierGroups: item.modifierGroups
     };
     if (!parsed) { anyDay.push(option); continue; }
