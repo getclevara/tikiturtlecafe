@@ -363,7 +363,10 @@ export default async function handler(req, res) {
       note: orderNote, lines: alertLines, subtotal, printed, payment
     }));
 
-    const receipt = customerEmail
+    // When the card was charged, Clover emails its own receipt to the
+    // address passed with the payment (confirmed with a real order Dec 8).
+    // Ours only goes out when Clover did not charge, so nobody gets two.
+    const receipt = customerEmail && !payment?.paid
       ? await sendCustomerConfirmation(customerEmail, customerConfirmation({
           day, pickupAt, customerName, payment, subtotal,
           // The customer knows it as the dish, not the register's name for it.
@@ -375,7 +378,7 @@ export default async function handler(req, res) {
       orderId,
       printed,
       emailed: alert.sent,
-      receiptSent: receipt.sent,
+      receiptSent: receipt.sent || Boolean(payment?.paid),
       charged: Boolean(payment?.paid),
       paidAmount: payment?.paid ? Math.round(payment.amountPaid) / 100 : null,
       cardBrand: payment?.brand || null,

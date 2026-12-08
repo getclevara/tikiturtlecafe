@@ -1184,7 +1184,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
           '<h2>Order in.</h2>' +
           '<p>' + esc(res.body.message || 'The kitchen has your ticket.') + '</p>' +
           paidLine +
-          (res.body.receiptSent ? '<p style="margin-top:.4rem">Receipt sent to ' + esc(email) + '.</p>' : '') +
+          (res.body.receiptSent ? '<p style="margin-top:.4rem">Your receipt is on its way to ' + esc(email) + '.</p>' : '') +
           '<p style="margin-top:.8rem"><strong>' + esc(name) + '</strong><br>Pickup ' +
             esc(state.day ? (state.day.isToday ? 'today' : state.day.dayName + ', ' + state.day.dateLabel) : '') +
             ' at ' + esc(when) + '</p>' +

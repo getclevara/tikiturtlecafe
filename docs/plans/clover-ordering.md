@@ -343,15 +343,19 @@ Both are handled defensively rather than guessed at:
   private token or the platform API token. A 401 means nothing was charged,
   so the call retries once with the other token and logs which one worked.
 
-### What is not verified
+### Verified with real money, Dec 7 and 8
 
-Everything above is checked against Clover's published reference and
-exercised end to end against a stub, including the declined card, the
-unreachable card form and the payment-off path. **None of it has been run
-against a real Clover ecommerce token**, because that token does not exist
-yet. Before the flag goes on in production, put one real order through and
-confirm three things: the charge lands, the order shows paid on the POS, and
-the register total matched the quoted total with no 409 in the logs.
+- First paid test was refused by the total check: the page quoted $1.04,
+  the register totaled $1.09. Clover adds 4.7% Hawaii GE on top of the item
+  price. The page now reads each item's rate from Clover and shows Subtotal,
+  GE and Total, so the quote matches the register to the cent.
+- Paid tests then went through: charged, shown paid in Clover, one ticket
+  printed.
+- The ecommerce private token authenticated on its own; the platform-token
+  fallback was never needed.
+- Clover emailed its own receipt to the address passed with the payment.
+  Email is therefore required on every order, and our own receipt only goes
+  out when Clover did not charge the card, so nobody gets two.
 
 ## Known gaps
 
