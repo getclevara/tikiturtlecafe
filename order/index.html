@@ -267,6 +267,17 @@ label.lb{display:block;font-size:.8rem;font-weight:700;margin-bottom:.4rem}
 .empty{text-align:center;padding:3rem 1rem;color:var(--text-mute)}
 .empty svg{opacity:.3;margin-bottom:.9rem}
 .fineprint{font-size:.76rem;color:var(--text-mute);line-height:1.5;margin-top:.7rem}
+/* Clover's hosted card fields live in iframes, so the box is ours and
+   the input inside it is theirs. Height is fixed because an iframe has
+   no intrinsic one. */
+.cv{height:46px;border:1.5px solid var(--line);border-radius:12px;background:#fff;padding:0 .5rem;transition:border-color .16s}
+.cv iframe{width:100%;height:100%;border:0;display:block}
+.pay-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.6rem}
+.pay-box{padding:0 0 .4rem;margin-top:1.4rem}
+.pay-box .lb{display:block;font-size:.8rem;font-weight:700;margin-bottom:.4rem}
+.pay-head{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;margin:0 0 .9rem}
+.pay-head h3{font-family:'DM Sans',sans-serif;font-size:.94rem;font-weight:700}
+.pay-head span{font-size:.78rem;color:var(--ink-soft)}
 .err{background:rgba(232,85,60,.1);border:1px solid rgba(232,85,60,.3);color:#9c2d17;padding:.75rem .9rem;border-radius:12px;font-size:.85rem;margin-bottom:.9rem}
 .ok{text-align:center;padding:2.4rem 1.2rem}
 .ok .ring{width:72px;height:72px;border-radius:50%;background:rgba(18,181,196,.14);display:grid;place-items:center;margin:0 auto 1.1rem;color:var(--ocean-mid)}
@@ -386,10 +397,37 @@ footer a{color:var(--ocean-mid);font-weight:600}
     <h2 id="drawerTitle">Your order</h2>
     <button class="x" id="drawerClose" aria-label="Close"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
-  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-body" id="drawerBody">
+  <div id="drawerList"></div>
+  <div class="pay-box" id="cardPay" hidden>
+    <div class="pay-head">
+      <h3>Card</h3>
+      <span id="payAmount"></span>
+    </div>
+    <div id="cardErr"></div>
+    <div class="mg">
+      <span class="lb" id="lbCardNum">Card number</span>
+      <div class="cv" id="ccNum" role="group" aria-labelledby="lbCardNum"></div>
+    </div>
+    <div class="pay-row">
+      <div>
+        <span class="lb" id="lbCardExp">Expires</span>
+        <div class="cv" id="ccExp" role="group" aria-labelledby="lbCardExp"></div>
+      </div>
+      <div>
+        <span class="lb" id="lbCardCvv">CVV</span>
+        <div class="cv" id="ccCvv" role="group" aria-labelledby="lbCardCvv"></div>
+      </div>
+      <div>
+        <span class="lb" id="lbCardZip">ZIP</span>
+        <div class="cv" id="ccZip" role="group" aria-labelledby="lbCardZip"></div>
+      </div>
+    </div>
+  </div>
+  </div>
   <div class="drawer-foot" id="drawerFoot" hidden>
     <button class="btn btn-coral btn-full" id="placeBtn">Place pickup order</button>
-    <p class="fineprint" id="payNote">Pay when you pick up. We will text you when it is ready.</p>
+    <p class="fineprint" id="payNote">Pay when you pick up. We will call you when it is ready.</p>
   </div>
 </aside>
 
@@ -871,7 +909,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
 
   function paintCart(){
     $('cartCount').textContent = cartQty();
-    var body = $('drawerBody'), foot = $('drawerFoot');
+    var body = $('drawerList'), foot = $('drawerFoot');
 
     if (state.sent) return;
 
@@ -887,6 +925,13 @@ footer a{color:var(--ocean-mid);font-weight:600}
     var day = state.day;
     var slots = pickupSlots(day);
     var canOrder = canOrderFor(day);
+    var takingCard = payOn() && canOrder && state.menu.ordering && !pay.failed;
+
+    $('cardPay').hidden = !takingCard;
+    if (takingCard){
+      $('payAmount').textContent = pay.mounted ? money(cartTotal()) : 'loading...';
+      mountCard();
+    }
 
     body.innerHTML = '<div id="orderErr"></div>' +
       state.cart.map(function(l){
@@ -901,7 +946,8 @@ footer a{color:var(--ocean-mid);font-weight:600}
         '<div class="trow"><span>Items</span><span>' + cartQty() + '</span></div>' +
         '<div class="trow big"><span>Estimated total</span><span>' + money(cartTotal()) + '</span></div>' +
       '</div>' +
-      '<p class="fineprint">' + esc(state.menu.cardFeeNote || '') + ' Tax is added at the register.</p>' +
+      '<p class="fineprint">' + esc(state.menu.cardFeeNote || '') +
+        (payOn() ? ' This is the full amount, nothing added at pickup.' : ' Tax is added at the register.') + '</p>' +
       '<div style="margin-top:1.4rem">' +
         '<div class="mg"><label class="lb" for="cName">Name for the order</label><input class="field" id="cName" autocomplete="name" maxlength="60" placeholder="Who is picking up?"></div>' +
         '<div class="mg"><label class="lb" for="cPhone">Mobile number</label><input class="field" id="cPhone" type="tel" autocomplete="tel" maxlength="25" placeholder="(808) 555-0123"></div>' +
@@ -929,11 +975,88 @@ footer a{color:var(--ocean-mid);font-weight:600}
       $('payNote').textContent = 'The kitchen needs ' + PREP_MIN + ' minutes and the last pickup is ' + fmtMin(LAST_SLOT) + '. Pick another day above and we will have it ready.';
     } else {
       place.disabled = false;
-      place.textContent = (day.isToday ? 'Place pickup order · ' : 'Place pre-order · ') + money(cartTotal());
-      $('payNote').textContent = day.isToday
-        ? 'Pay when you pick up. We will call you when it is ready.'
-        : 'Pre-order for ' + day.dayName + ', ' + day.dateLabel + '. Pay when you pick up.';
+      place.textContent = takingCard
+        ? 'Pay ' + money(cartTotal()) + (day.isToday ? '' : ' \u00b7 pre-order')
+        : (day.isToday ? 'Place pickup order \u00b7 ' : 'Place pre-order \u00b7 ') + money(cartTotal());
+      if (pay.failed){
+        $('payNote').textContent = 'We could not load the card form. Please call the cafe at (808) 935-8534 to order.';
+        place.disabled = true;
+        place.textContent = 'Card form unavailable';
+      } else if (takingCard){
+        $('payNote').textContent = day.isToday
+          ? 'Your card is charged now. We will call you when it is ready.'
+          : 'Your card is charged now and we cook it ' + day.dayName + ', ' + day.dateLabel + '.';
+      } else {
+        $('payNote').textContent = day.isToday
+          ? 'Pay when you pick up. We will call you when it is ready.'
+          : 'Pre-order for ' + day.dayName + ', ' + day.dateLabel + '. Pay when you pick up.';
+      }
     }
+  }
+
+  /* ---------- card payment ----------
+     Clover's hosted iframe collects the card on Clover's own domain and
+     hands back a single-use "clv_" token. No card number ever touches this
+     page or our server, which is the whole point of doing it this way.
+
+     When payment is switched off server side the menu says so and none of
+     this runs: the cafe is back on pay at pickup with no code change. ----- */
+  var pay = { cfg:null, clover:null, mounted:false, loading:false, failed:false };
+
+  function payOn(){
+    return Boolean(state.menu && state.menu.payment && state.menu.payment.enabled);
+  }
+
+  function loadCloverSdk(done){
+    if (window.Clover) return done();
+    var tag = document.createElement('script');
+    tag.src = pay.cfg.sdk;
+    tag.async = true;
+    tag.onload = function(){ done(window.Clover ? null : new Error('sdk')); };
+    tag.onerror = function(){ done(new Error('sdk')); };
+    document.head.appendChild(tag);
+  }
+
+  function mountCard(){
+    if (pay.mounted || pay.loading || pay.failed || !payOn()) return;
+    pay.loading = true;
+    pay.cfg = state.menu.payment;
+    loadCloverSdk(function(err){
+      pay.loading = false;
+      if (err){ pay.failed = true; paintCart(); return; }
+      try {
+        pay.clover = new window.Clover(pay.cfg.publicKey, { merchantId: pay.cfg.merchantId });
+        var el = pay.clover.elements();
+        var styles = {
+          body: { fontFamily: "'DM Sans', sans-serif", fontSize: '0.9rem' },
+          input: { fontSize: '0.9rem', color: '#20303a' },
+          'input::placeholder': { color: '#8a9aa4' }
+        };
+        el.create('CARD_NUMBER', styles).mount('#ccNum');
+        el.create('CARD_DATE', styles).mount('#ccExp');
+        el.create('CARD_CVV', styles).mount('#ccCvv');
+        el.create('CARD_POSTAL_CODE', styles).mount('#ccZip');
+        pay.mounted = true;
+      } catch (e){
+        pay.failed = true;
+      }
+      paintCart();
+    });
+  }
+
+  /* Reads whatever Clover put in result.errors. The docs show the loop but
+     never the shape of each value, so handle a string or an object. */
+  function cardErrorText(result){
+    var errs = result && result.errors;
+    if (!errs) return '';
+    var out = [];
+    Object.keys(errs).forEach(function(k){
+      var v = errs[k];
+      if (!v) return;
+      if (typeof v === 'string') out.push(v);
+      else if (v.message) out.push(v.message);
+    });
+    return out.join(' ');
   }
 
   $('drawerBody').addEventListener('change', function(ev){
@@ -954,49 +1077,106 @@ footer a{color:var(--ocean-mid);font-weight:600}
     var when = ($('cTime')||{}).value || '';
     var note = ($('cNote')||{}).value || '';
     var err = $('orderErr');
+    // Not "&& !pay.failed": if the cafe is set to take cards and the form
+    // is broken, the answer is to say so, never to quietly let the order
+    // through unpaid. The server refuses it anyway.
+    var takingCard = payOn();
 
     if (name.trim().length < 2){ err.innerHTML = '<div class="err">We need a name for the order.</div>'; $('cName').focus(); return; }
     if (phone.replace(/\D/g,'').length < 10){ err.innerHTML = '<div class="err">We need a mobile number we can reach you on.</div>'; $('cPhone').focus(); return; }
     err.innerHTML = '';
+    $('cardErr').innerHTML = '';
 
-    btn.disabled = true; btn.textContent = 'Sending to the kitchen...';
+    // Put the button back without repainting: a repaint rebuilds the form
+    // and would wipe the name, phone and notes the customer just typed,
+    // which is a miserable thing to do to somebody whose card was refused.
+    var label = btn.textContent;
+    function reset(){
+      btn.disabled = false;
+      btn.textContent = label;
+    }
 
-    fetch('/api/order', {
-      method:'POST',
-      headers:{ 'Content-Type':'application/json' },
-      body: JSON.stringify({
-        customerName: name, customerPhone: phone,
-        pickupDate: state.day ? state.day.date : '',
-        pickupAt: when, note: note,
-        items: state.cart.map(function(l){
-          return { itemId:l.itemId, quantity:l.qty, modifierIds:l.mods.map(function(m){ return m.id; }).filter(Boolean), note:l.note };
+    function sendOrder(cardToken){
+      btn.textContent = cardToken ? 'Taking payment...' : 'Sending to the kitchen...';
+      fetch('/api/order', {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json' },
+        body: JSON.stringify({
+          customerName: name, customerPhone: phone,
+          pickupDate: state.day ? state.day.date : '',
+          pickupAt: when, note: note,
+          cardToken: cardToken || undefined,
+          // What the screen said. The server refuses to charge anything
+          // else, so a stale page can never surprise somebody's card.
+          agreedTotal: Math.round(cartTotal() * 100),
+          items: state.cart.map(function(l){
+            return { itemId:l.itemId, quantity:l.qty, modifierIds:l.mods.map(function(m){ return m.id; }).filter(Boolean), note:l.note };
+          })
         })
       })
-    })
-    .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, body:j }; }); })
-    .then(function(res){
-      if (!res.ok){
-        err.innerHTML = '<div class="err">' + esc(res.body.error || 'That did not go through.') + '</div>';
-        btn.disabled = false; btn.textContent = 'Place pickup order · ' + money(cartTotal());
+      .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, body:j }; }); })
+      .then(function(res){
+        if (!res.ok){
+          err.innerHTML = '<div class="err">' + esc(res.body.error || 'That did not go through.') + '</div>';
+          reset();
+          return;
+        }
+        state.sent = true;
+        $('drawerFoot').hidden = true;
+        $('cardPay').hidden = true;
+        var paidLine = res.body.charged
+          ? '<p style="margin-top:.8rem">Paid ' + money(res.body.paidAmount) +
+            (res.body.cardLast4 ? ' on ' + esc([res.body.cardBrand, 'ending ' + res.body.cardLast4].filter(Boolean).join(' ')) : ' by card') + '.</p>'
+          : '';
+        $('drawerList').innerHTML = '<div class="ok">' +
+          '<div class="ring"><svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg></div>' +
+          '<h2>Order in.</h2>' +
+          '<p>' + esc(res.body.message || 'The kitchen has your ticket.') + '</p>' +
+          paidLine +
+          '<p style="margin-top:.8rem"><strong>' + esc(name) + '</strong><br>Pickup ' +
+            esc(state.day ? (state.day.isToday ? 'today' : state.day.dayName + ', ' + state.day.dateLabel) : '') +
+            ' at ' + esc(when) + '</p>' +
+          '<p style="margin-top:1.2rem"><a href="tel:+18089358534" style="color:var(--ocean-mid);font-weight:700">(808) 935-8534</a></p>' +
+        '</div>';
+        state.cart = [];
+        $('cartCount').textContent = '0';
+      })
+      .catch(function(){
+        err.innerHTML = '<div class="err">We could not reach the kitchen. Please call (808) 935-8534.</div>';
+        reset();
+      });
+    }
+
+    btn.disabled = true;
+
+    if (!takingCard){
+      sendOrder(null);
+      return;
+    }
+
+    if (!pay.mounted){
+      $('cardErr').innerHTML = '<div class="err">' + (pay.failed
+        ? 'We could not load the card form. Please call the cafe at (808) 935-8534 to order.'
+        : 'The card form is still loading. Give it a moment and try again.') + '</div>';
+      reset();
+      return;
+    }
+
+    /* Tokenize first. A card Clover will not take must never create an
+       order, and a Clover token is single use, so a failure below leaves the
+       fields filled and the next click mints a fresh one. */
+    btn.textContent = 'Checking the card...';
+    pay.clover.createToken().then(function(result){
+      var bad = cardErrorText(result);
+      if (bad || !result || !result.token){
+        $('cardErr').innerHTML = '<div class="err">' + esc(bad || 'Please check the card details and try again.') + '</div>';
+        reset();
         return;
       }
-      state.sent = true;
-      $('drawerFoot').hidden = true;
-      $('drawerBody').innerHTML = '<div class="ok">' +
-        '<div class="ring"><svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg></div>' +
-        '<h2>Order in.</h2>' +
-        '<p>' + esc(res.body.message || 'The kitchen has your ticket.') + '</p>' +
-        '<p style="margin-top:.8rem"><strong>' + esc(name) + '</strong><br>Pickup ' +
-          esc(state.day ? (state.day.isToday ? 'today' : state.day.dayName + ', ' + state.day.dateLabel) : '') +
-          ' at ' + esc(when) + '</p>' +
-        '<p style="margin-top:1.2rem"><a href="tel:+18089358534" style="color:var(--ocean-mid);font-weight:700">(808) 935-8534</a></p>' +
-      '</div>';
-      state.cart = [];
-      $('cartCount').textContent = '0';
-    })
-    .catch(function(){
-      err.innerHTML = '<div class="err">We could not reach the kitchen. Please call (808) 935-8534.</div>';
-      btn.disabled = false; btn.textContent = 'Place pickup order · ' + money(cartTotal());
+      sendOrder(result.token);
+    }).catch(function(){
+      $('cardErr').innerHTML = '<div class="err">We could not reach the card network. Please try again.</div>';
+      reset();
     });
   };
 

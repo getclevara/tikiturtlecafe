@@ -24,7 +24,7 @@ export function alertConfigured() {
 
 // Builds the mail the cafe reads at a glance: pickup day first, because that
 // is what decides whether this gets cooked now or Friday.
-export function orderAlert({ orderId, day, pickupAt, customerName, customerPhone, note, lines, subtotal, printed }) {
+export function orderAlert({ orderId, day, pickupAt, customerName, customerPhone, note, lines, subtotal, printed, payment }) {
   const when = day.isToday
     ? `TODAY ${pickupAt || 'as soon as possible'}`
     : `${day.dayName.toUpperCase()} ${day.dateLabel} at ${pickupAt || '10:30 AM'}`;
@@ -43,6 +43,11 @@ export function orderAlert({ orderId, day, pickupAt, customerName, customerPhone
     }),
     '',
     `  Subtotal (card prices)   $${subtotal.toFixed(2)}`,
+    // Whether the money is already in matters more to the crew than any
+    // other line here: it decides what happens at the counter on pickup.
+    payment?.paid
+      ? `  PAID ONLINE   $${(Math.round(payment.amountPaid) / 100).toFixed(2)} on ${[payment.brand, payment.last4 ? `ending ${payment.last4}` : null].filter(Boolean).join(' ') || 'card'}`
+      : '  NOT PAID YET. Collect at pickup.',
     '',
     printed ? 'Ticket printed at the cafe.' : 'WARNING: the kitchen printer did not answer. This order is in the register but no ticket came out.',
     '',
@@ -50,7 +55,9 @@ export function orderAlert({ orderId, day, pickupAt, customerName, customerPhone
     `Placed ${stamp()} Hawaii time, from tikiturtlehi.com/order`
   ].filter((l) => l !== null).join('\n');
 
-  const total = `$${subtotal.toFixed(2)}`;
+  const total = payment?.paid
+    ? `$${(Math.round(payment.amountPaid) / 100).toFixed(2)} PAID`
+    : `$${subtotal.toFixed(2)}`;
   return {
     subject: `${kind} ${when} ${'·'} ${customerName} ${'·'} ${total}${printed ? '' : ' (NOT PRINTED)'}`,
     body

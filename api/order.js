@@ -1,15 +1,19 @@
 // POST /api/order
 //
-// Creates a pickup order in the cafe's Clover account and fires it to the
-// kitchen printer. No card data touches this function: v1 is order ahead and
-// pay at pickup, which keeps the site entirely out of PCI scope.
+// Creates a pickup order in the cafe's Clover account, takes the card, and
+// fires the ticket to the kitchen printer. No card data touches this
+// function: the browser hands over a single-use Clover token and nothing
+// else, which keeps the site entirely out of PCI scope.
 //
-// Two hard rules in here:
+// Three hard rules in here:
 //   1. Prices and names are never taken from the browser. The cart arrives as
 //      item ids and quantities, and every price is read back from Clover.
 //   2. Nothing is written to the live POS unless CLOVER_ORDERS_ENABLED is
 //      exactly "true". Otherwise the function returns the payload it would
 //      have sent, so the whole flow can be exercised without printing tickets.
+//   3. When card payment is on, the ticket does not print until the money is
+//      taken, and an order whose card fails is voided back out of Clover.
+//      The kitchen must never see a ticket nobody paid for.
 
 import {
   cloverFetch,
@@ -23,6 +27,7 @@ import {
 } from './_clover.js';
 import { specialsPlan } from './_specials.js';
 import { orderAlert, sendOrderAlert } from './_notify.js';
+import { payEnabled, chargeOrder, clientIp } from './_pay.js';
 
 const BULLET = '\u00b7';
 const MAX_LINE_ITEMS = 40;
@@ -91,9 +96,14 @@ export default async function handler(req, res) {
   const orderNote = clean(body.note, 300);
   const pickupAt = clean(body.pickupAt, 40);
   const pickupDate = clean(body.pickupDate, 10);
+  const cardToken = clean(body.cardToken, 80);
+  // The total the page actually showed. The card is never charged more
+  // than this, whatever the register comes back with.
+  const agreedCents = Number.isFinite(Number(body.agreedTotal)) ? Math.round(Number(body.agreedTotal)) : null;
+  const customerEmail = clean(body.customerEmail, 120);
 
   if (customerName.length < 2) return bad(res, 'We need a name for the order.');
-  if (customerPhone.replace(/\D/g, '').length < 10) return bad(res, 'We need a phone number we can text when it is ready.');
+  if (customerPhone.replace(/\D/g, '').length < 10) return bad(res, 'We need a phone number we can reach you on.');
 
   // The pickup day has to be a day the cafe actually offers. A browser can
   // send anything, so the server decides, not the page.
@@ -111,6 +121,15 @@ export default async function handler(req, res) {
     }
     const qty = Number(line.quantity);
     if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QUANTITY) return bad(res, 'Check the quantities on your order.');
+  }
+
+  // Checked before the order is built: no point creating a ticket in Clover
+  // only to find there is nothing to charge.
+  if (payEnabled() && !cardToken.startsWith('clv_')) {
+    return bad(res, 'We need a card to place the order.');
+  }
+  if (payEnabled() && (!agreedCents || agreedCents <= 0)) {
+    return bad(res, 'Something went wrong adding up your order. Please reload the page.');
   }
 
   if (!hasToken()) {
@@ -204,6 +223,7 @@ export default async function handler(req, res) {
         pickupDate: day.date,
         preOrder: !day.isToday,
         lineItemCount: lineItems.length,
+        wouldCharge: payEnabled(),
         payload
       });
     }
@@ -215,6 +235,82 @@ export default async function handler(req, res) {
 
     const orderId = order?.id || order?.order?.id;
     if (!orderId) throw new CloverError('Clover accepted the order but returned no id', 502);
+
+    // Take the money before the kitchen hears about the order.
+    //
+    // The total comes from Clover, never from the arithmetic above: the
+    // register is what applies tax and any item-level rules, so it is the
+    // only thing that knows what this order actually costs. Charging our own
+    // subtotal would leave the order short paid and the difference owed at
+    // the counter, which is the exact problem card payment is here to fix.
+    let payment = null;
+    if (payEnabled()) {
+      let dueCents = Number(order?.total ?? order?.order?.total);
+      if (!Number.isFinite(dueCents) || dueCents <= 0) {
+        try {
+          const saved = await cloverFetch(`/v3/merchants/${mId}/orders/${orderId}`);
+          dueCents = Number(saved?.total);
+        } catch {
+          dueCents = NaN;
+        }
+      }
+
+      // Clover's total is what gets charged, but only if it matches the
+      // figure on the customer's screen. These should be identical: the
+      // cafe's prices already carry the card fee and the register is not
+      // adding tax on top. If that ever stops being true, this catches it on
+      // the first order instead of quietly overcharging somebody, and the
+      // log line says by exactly how much.
+      if (Number.isFinite(dueCents) && dueCents > 0 && Math.abs(dueCents - agreedCents) > 1) {
+        console.error('[pay] register total does not match the quoted total', {
+          register: dueCents, quoted: agreedCents
+        });
+        await voidOrder(mId, orderId);
+        return res.status(409).json({
+          error: `The register totals this order at $${(dueCents / 100).toFixed(2)}, not the $${(agreedCents / 100).toFixed(2)} we showed you. Your card has not been charged. Please call the cafe at (808) 935-8534 and we will sort it out.`,
+          charged: false,
+          registerTotal: Math.round(dueCents) / 100
+        });
+      }
+
+      payment = Number.isFinite(dueCents) && dueCents > 0
+        ? await chargeOrder({
+            orderId,
+            cardToken,
+            amountCents: Math.round(dueCents),
+            email: customerEmail || undefined,
+            clientIp: clientIp(req)
+          })
+        : { paid: false, message: 'We could not work out the total. Nothing was charged. Please call the cafe at (808) 935-8534.' };
+
+      // A card the issuer refused is settled: nothing was taken. Anything
+      // else, a timeout or a reply we could not read, might mean Clover took
+      // the money and we never heard. Ask the register before telling the
+      // customer their card was not charged, because voiding a paid order
+      // and sending them away is how somebody pays for food they never get.
+      if (!payment.paid && !payment.declined && !payment.skipped) {
+        try {
+          const after = await cloverFetch(`/v3/merchants/${mId}/orders/${orderId}`);
+          if (after?.paymentState === 'PAID' || after?.state === 'paid') {
+            console.warn('[pay] charge reply was lost but the register shows it paid', orderId);
+            payment = { paid: true, amountPaid: Math.round(dueCents), recovered: true };
+          }
+        } catch {
+          // Leave payment as it is and fall through to the refusal below.
+        }
+      }
+
+      if (!payment.paid) {
+        // Void it back out. An unpaid order left sitting in the register
+        // turns into a ticket somebody cooks by mistake.
+        await voidOrder(mId, orderId);
+        return res.status(402).json({
+          error: payment.message,
+          declined: Boolean(payment.declined),
+          charged: false
+        });
+      }
+    }
 
     // Fire the ticket at the kitchen printer. A printer that is offline must
     // not lose the order: it is already saved in Clover either way.
@@ -231,23 +327,40 @@ export default async function handler(req, res) {
     // Backup alert. After the order is safe in Clover, never in front of it.
     const alert = await sendOrderAlert(orderAlert({
       orderId, day, pickupAt, customerName, customerPhone,
-      note: orderNote, lines: alertLines, subtotal, printed
+      note: orderNote, lines: alertLines, subtotal, printed, payment
     }));
 
     return res.status(201).json({
       orderId,
       printed,
       emailed: alert.sent,
+      charged: Boolean(payment?.paid),
+      paidAmount: payment?.paid ? Math.round(payment.amountPaid) / 100 : null,
+      cardBrand: payment?.brand || null,
+      cardLast4: payment?.last4 || null,
       estimatedSubtotal: Math.round(subtotal * 100) / 100,
       pickupDate: day.date,
       preOrder: !day.isToday,
       message: printed
-        ? 'Order sent to the kitchen.'
+        ? payment?.paid ? 'Paid and sent to the kitchen.' : 'Order sent to the kitchen.'
         : 'Order saved to the register, but the kitchen printer did not answer. Please call the cafe to confirm.'
     });
   } catch (err) {
     const status = err instanceof CloverError ? err.status : 500;
     return res.status(status).json({ error: 'We could not send that order. Please call the cafe at (808) 935-8534.' });
+  }
+}
+
+// Best effort. If Clover will not let go of the order we still have to tell
+// the customer their card was refused, so a failure here is logged and
+// swallowed rather than raised.
+async function voidOrder(mId, orderId) {
+  try {
+    await cloverFetch(`/v3/merchants/${mId}/orders/${orderId}`, { method: 'DELETE' });
+    return true;
+  } catch {
+    console.error('[order] could not void unpaid order', orderId);
+    return false;
   }
 }
 

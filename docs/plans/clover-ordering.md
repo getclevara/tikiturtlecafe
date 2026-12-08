@@ -267,6 +267,91 @@ senders. An alert that lands in quarantine is not an alert.
 The send never blocks an order: it runs after Clover has accepted it, it
 never throws, and `emailed` in the response says whether it went.
 
+## Taking the card online
+
+The first version was order ahead, pay at pickup. That puts a step on the
+crew for every single ticket: somebody has to ring up each online order at
+the counter, every day, or the cafe cooked for free. That step gets missed.
+So the card is charged when the order is placed.
+
+**No card number touches this site.** Clover's hosted iframe collects the
+card on Clover's own domain and hands the browser a single-use `clv_` token.
+That token is the only thing the page sends us, and the only thing we send
+on. The site stays out of PCI scope exactly as it did when it took no money
+at all.
+
+### The order of operations matters
+
+1. The browser tokenizes the card. A card Clover will not even tokenize
+   never creates an order.
+2. `/api/order` validates the cart against the live Clover menu as before.
+3. The order is created in Clover.
+4. **The register's own total is read back** and compared to the figure the
+   customer saw on screen.
+5. The card is charged for that total.
+6. Only then does the kitchen ticket print.
+
+Step 6 is the whole point of the ordering: the kitchen must never see a
+ticket nobody paid for. If the card fails at step 5, the order is voided
+back out of Clover and the customer is told. If Clover will not let go of
+the order, that is logged and the customer is still told the truth, which is
+that nothing was charged.
+
+### Why the total is read back from Clover
+
+The code never charges its own arithmetic. The register is what applies tax
+and any item-level rule, so it is the only thing that knows what an order
+actually costs. Charging our own subtotal would leave the order short paid
+and the difference owed at the counter, which is the exact problem this is
+here to fix.
+
+The page also sends `agreedTotal`, the figure it displayed. If Clover's
+total differs by more than a cent the order is voided and refused with a
+409 rather than charged. These should always match: the cafe's prices
+already carry the 4% card fee and the register is not adding tax on top. If
+that ever stops being true this catches it on the first order instead of
+quietly overcharging somebody, and the log line says by exactly how much.
+
+### Switching it on
+
+Inert until all three are set, so a deployment without them behaves exactly
+as before and the site stays on pay at pickup:
+
+| Variable | What it is |
+| --- | --- |
+| `CLOVER_ECOMM_PUBLIC_KEY` | the PAKMS public key. Public by design, and the only Clover value the browser ever sees |
+| `CLOVER_ECOMM_PRIVATE_TOKEN` | charges the token server side. Never leaves the server |
+| `CLOVER_PAY_ENABLED` | must be exactly `true`. Anything else fails closed |
+
+Both tokens come from Clover Dashboard > Account & Setup > **Ecommerce API
+tokens**, created with integration type **Iframe**. Clover allows one active
+ecommerce token pair per merchant, so generating a new one invalidates the
+old.
+
+Turning `CLOVER_PAY_ENABLED` off puts the cafe back on pay at pickup with no
+code change and no deploy.
+
+### Two things the Clover docs do not settle
+
+Both are handled defensively rather than guessed at:
+
+- The docs name the sandbox host for the pay endpoint but never the
+  production one, so the ecommerce host is overridable with
+  `CLOVER_ECOMM_HOST` if `scl.clover.com` turns out to be wrong.
+- The docs disagree on whether this endpoint's bearer token is the Ecommerce
+  private token or the platform API token. A 401 means nothing was charged,
+  so the call retries once with the other token and logs which one worked.
+
+### What is not verified
+
+Everything above is checked against Clover's published reference and
+exercised end to end against a stub, including the declined card, the
+unreachable card form and the payment-off path. **None of it has been run
+against a real Clover ecommerce token**, because that token does not exist
+yet. Before the flag goes on in production, put one real order through and
+confirm three things: the charge lands, the order shows paid on the POS, and
+the register total matched the quoted total with no 409 in the logs.
+
 ## Known gaps
 
 - `index.html` still holds its own hardcoded copy of the weekly specials.

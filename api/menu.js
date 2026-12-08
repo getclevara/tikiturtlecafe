@@ -31,6 +31,7 @@ import {
   cloverEnv,
   CloverError
 } from './_clover.js';
+import { publicPayConfig } from './_pay.js';
 
 const CACHE_MS = 5 * 60 * 1000;
 let cache = { at: 0, payload: null };
@@ -279,6 +280,7 @@ export default async function handler(req, res) {
       },
       environment: cloverEnv(),
       ordering: hasToken(),
+      payment: publicPayConfig(),
       cardFeeNote: 'Online prices include the 4% card fee. Pay cash at the cafe and the price drops.',
       generatedAt: new Date().toISOString()
     };
