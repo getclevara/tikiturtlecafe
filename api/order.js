@@ -26,7 +26,7 @@ import {
   CloverError
 } from './_clover.js';
 import { specialsPlan } from './_specials.js';
-import { orderAlert, sendOrderAlert } from './_notify.js';
+import { orderAlert, sendOrderAlert, customerConfirmation, sendCustomerConfirmation } from './_notify.js';
 import { payEnabled, chargeOrder, clientIp } from './_pay.js';
 import { parseSpecialName } from './menu.js';
 
@@ -124,7 +124,10 @@ export default async function handler(req, res) {
   // The total the page actually showed. The card is never charged more
   // than this, whatever the register comes back with.
   const agreedCents = Number.isFinite(Number(body.agreedTotal)) ? Math.round(Number(body.agreedTotal)) : null;
-  const customerEmail = clean(body.customerEmail, 120);
+  const rawEmail = clean(body.customerEmail, 120);
+  // Optional. A mistyped address is dropped rather than refusing an
+  // order that is otherwise fine: the phone is the contact that matters.
+  const customerEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(rawEmail) ? rawEmail : '';
 
   if (customerName.length < 2) return bad(res, 'We need a name for the order.');
   if (customerPhone.replace(/\D/g, '').length < 10) return bad(res, 'We need a phone number we can reach you on.');
@@ -359,10 +362,19 @@ export default async function handler(req, res) {
       note: orderNote, lines: alertLines, subtotal, printed, payment
     }));
 
+    const receipt = customerEmail
+      ? await sendCustomerConfirmation(customerEmail, customerConfirmation({
+          day, pickupAt, customerName, payment, subtotal,
+          // The customer knows it as the dish, not the register's name for it.
+          lines: alertLines.map((l) => ({ ...l, name: parseSpecialName(l.name)?.dish || l.name }))
+        }))
+      : { sent: false };
+
     return res.status(201).json({
       orderId,
       printed,
       emailed: alert.sent,
+      receiptSent: receipt.sent,
       charged: Boolean(payment?.paid),
       paidAmount: payment?.paid ? Math.round(payment.amountPaid) / 100 : null,
       cardBrand: payment?.brand || null,

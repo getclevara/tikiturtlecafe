@@ -64,6 +64,68 @@ export function orderAlert({ orderId, day, pickupAt, customerName, customerPhone
   };
 }
 
+// The customer's copy. Only what they need to show up at the right time
+// and know what they paid: no register ids, no printer warnings.
+export function customerConfirmation({ day, pickupAt, customerName, lines, payment, subtotal }) {
+  const when = day.isToday
+    ? `today at ${pickupAt || 'the soonest slot'}`
+    : `${day.dayName}, ${day.dateLabel} at ${pickupAt || '10:30 AM'}`;
+  const first = String(customerName || '').trim().split(/\s+/)[0] || 'there';
+  const paidLine = payment?.paid
+    ? `Paid $${(Math.round(payment.amountPaid) / 100).toFixed(2)}${payment.last4 ? ` on the card ending ${payment.last4}` : ''}. Nothing more to pay at pickup.`
+    : `Total about $${subtotal.toFixed(2)} plus tax, paid at pickup.`;
+
+  const body = [
+    `Aloha ${first},`,
+    '',
+    `Your order is in. Pick it up ${when}.`,
+    '',
+    ...lines.map((l) => {
+      const mods = l.modifiers.length ? ` (${l.modifiers.join(', ')})` : '';
+      return `  ${l.quantity} x ${l.name}${mods}`;
+    }),
+    '',
+    paidLine,
+    '',
+    'The Tiki Turtle Cafe',
+    '1099 Waianuenue Ave, Hilo',
+    '(808) 935-8534',
+    '',
+    'Need to change something? Call us and we will sort it out.'
+  ].join('\n');
+
+  return {
+    subject: `Your Tiki Turtle order: pickup ${day.isToday ? 'today' : day.dayName + ' ' + day.dateLabel}`,
+    body
+  };
+}
+
+// Same provider and sender as the cafe alert, so it is live the moment that
+// is. Never throws and never blocks the order.
+export async function sendCustomerConfirmation(to, message) {
+  if (!alertConfigured() || !to) return { sent: false, reason: 'not configured' };
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: process.env.ORDER_ALERT_FROM,
+        to: [to],
+        // Replies go to the cafe, not to an unattended sending address.
+        reply_to: process.env.ORDER_ALERT_TO.split(',')[0].trim(),
+        subject: message.subject,
+        text: message.body
+      })
+    });
+    return res.ok ? { sent: true } : { sent: false, reason: `provider returned ${res.status}` };
+  } catch {
+    return { sent: false, reason: 'provider unreachable' };
+  }
+}
+
 export async function sendOrderAlert(alert) {
   if (!alertConfigured()) return { sent: false, reason: 'not configured' };
   try {

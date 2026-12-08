@@ -982,6 +982,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
       '<div style="margin-top:1.4rem">' +
         '<div class="mg"><label class="lb" for="cName">Name for the order</label><input class="field" id="cName" autocomplete="name" maxlength="60" placeholder="Who is picking up?"></div>' +
         '<div class="mg"><label class="lb" for="cPhone">Mobile number</label><input class="field" id="cPhone" type="tel" autocomplete="tel" maxlength="25" placeholder="(808) 555-0123"></div>' +
+        '<div class="mg"><label class="lb" for="cEmail">Email for your receipt <span style="font-weight:400;color:var(--ink-soft)">(optional)</span></label><input class="field" id="cEmail" type="email" autocomplete="email" maxlength="120" placeholder="you@example.com"></div>' +
         '<div class="mg"><label class="lb" for="cDay">Pickup day</label>' +
           '<select class="field" id="cDay">' + state.menu.special.days.map(function(d,i){
             return '<option value="' + i + '"' + (day && d.date === day.date ? ' selected' : '') + '>' +
@@ -1117,6 +1118,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
     var phone = ($('cPhone')||{}).value || '';
     var when = ($('cTime')||{}).value || '';
     var note = ($('cNote')||{}).value || '';
+    var email = (($('cEmail')||{}).value || '').trim();
     var err = $('orderErr');
     // Not "&& !pay.failed": if the cafe is set to take cards and the form
     // is broken, the answer is to say so, never to quietly let the order
@@ -1125,6 +1127,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
 
     if (name.trim().length < 2){ err.innerHTML = '<div class="err">We need a name for the order.</div>'; $('cName').focus(); return; }
     if (phone.replace(/\D/g,'').length < 10){ err.innerHTML = '<div class="err">We need a mobile number we can reach you on.</div>'; $('cPhone').focus(); return; }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ showError(err, 'That email does not look right. Fix it or leave it blank.'); $('cEmail').focus(); return; }
     err.innerHTML = '';
     $('cardErr').innerHTML = '';
 
@@ -1143,7 +1146,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
         method:'POST',
         headers:{ 'Content-Type':'application/json' },
         body: JSON.stringify({
-          customerName: name, customerPhone: phone,
+          customerName: name, customerPhone: phone, customerEmail: email || undefined,
           pickupDate: state.day ? state.day.date : '',
           pickupAt: when, note: note,
           cardToken: cardToken || undefined,
@@ -1180,6 +1183,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
           '<h2>Order in.</h2>' +
           '<p>' + esc(res.body.message || 'The kitchen has your ticket.') + '</p>' +
           paidLine +
+          (res.body.receiptSent ? '<p style="margin-top:.4rem">Receipt sent to ' + esc(email) + '.</p>' : '') +
           '<p style="margin-top:.8rem"><strong>' + esc(name) + '</strong><br>Pickup ' +
             esc(state.day ? (state.day.isToday ? 'today' : state.day.dayName + ', ' + state.day.dateLabel) : '') +
             ' at ' + esc(when) + '</p>' +
