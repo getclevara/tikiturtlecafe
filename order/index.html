@@ -291,6 +291,28 @@ label.lb{display:block;font-size:.8rem;font-weight:700;margin-bottom:.4rem}
 footer{padding:3rem 0 4rem;text-align:center;color:var(--text-mute);font-size:.82rem;line-height:1.7}
 footer a{color:var(--ocean-mid);font-weight:600}
 
+.btn-line{border:1.5px solid var(--ocean-deep);color:var(--ocean-deep);background:transparent}
+.btn-line:hover{background:rgba(13,92,114,.06)}
+.done-stack{display:grid;gap:.6rem}
+.added{display:flex;align-items:center;gap:.9rem;padding:.4rem 0}
+.added .ring{width:46px;height:46px;border-radius:50%;background:rgba(18,181,196,.16);color:var(--ocean-deep);display:grid;place-items:center;flex:none}
+.added p{font-size:.92rem;line-height:1.5;color:var(--text-mute)}
+.added p b{color:var(--ocean-deep)}
+
+/* Always-there way to the checkout once anything is in the order. */
+.checkout-bar{
+  position:fixed;z-index:65;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));
+  transform:translate(-50%,0);width:min(440px,calc(100vw - 24px));
+  display:flex;align-items:center;justify-content:space-between;gap:1rem;
+  background:var(--coral);color:#fff;border-radius:999px;padding:1rem 1.4rem;
+  font-weight:700;font-size:1rem;box-shadow:0 10px 30px rgba(232,85,60,.45);
+  transition:transform .22s var(--ease),opacity .22s var(--ease)
+}
+.checkout-bar:hover{transform:translate(-50%,-2px)}
+.checkout-bar[hidden]{display:none}
+.checkout-bar .cb-sum{font-weight:600;opacity:.95;white-space:nowrap}
+body.has-cart footer{padding-bottom:7rem}
+
 @media(max-width:820px){
   .plate{grid-template-columns:1fr}
   .plate-art{min-height:215px;order:-1}
@@ -382,6 +404,11 @@ footer a{color:var(--ocean-mid);font-weight:600}
   </div>
   <div class="sheet-body" id="sheetBody"></div>
   <div class="sheet-foot">
+    <div class="done-stack" id="sheetDone" hidden>
+      <button class="btn btn-coral btn-full" id="doneCheckout">Check out</button>
+      <button class="btn btn-line btn-full" id="doneMore">Add something else</button>
+    </div>
+    <div id="sheetPick">
     <div class="qty" style="margin-bottom:.9rem">
       <button class="qstep" id="qMinus" aria-label="One fewer">&minus;</button>
       <span class="qnum" id="qNum" aria-live="polite">1</span>
@@ -389,8 +416,14 @@ footer a{color:var(--ocean-mid);font-weight:600}
       <div style="flex:1"></div>
     </div>
     <button class="btn btn-coral btn-full" id="sheetAdd">Add to order</button>
+    </div>
   </div>
 </div>
+
+<button class="checkout-bar" id="checkoutBar" hidden>
+  <span>Check out</span>
+  <span class="cb-sum" id="checkoutSum"></span>
+</button>
 
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
   <div class="drawer-head">
@@ -810,6 +843,8 @@ footer a{color:var(--ocean-mid);font-weight:600}
     $('sheetPrice').textContent = money(item.price);
     $('sheetDesc').textContent = item.description || '';
     $('qNum').textContent = '1';
+    $('sheetPick').hidden = false;
+    $('sheetDone').hidden = true;
 
     var gs = groupsFor(item);
     $('sheetBody').innerHTML = gs.map(function(g, gi){
@@ -896,10 +931,50 @@ footer a{color:var(--ocean-mid);font-weight:600}
         ? { weekday: state.day.weekday, dayName: state.day.dayName, dateLabel: state.day.dateLabel }
         : null
     });
-    hide($('sheet'));
     paintCart();
     bumpCart();
+    showAdded(state.sheetItem, state.sheetQty);
   };
+
+  /* Adding used to just close the sheet, and people could not tell it had
+     worked or where to go next. Now the sheet says it is in the order and
+     asks the one question that matters: check out, or keep adding. */
+  function showAdded(item, qty){
+    var n = cartQty();
+    $('sheetName').textContent = 'Added to your order';
+    $('sheetPrice').textContent = '';
+    $('sheetDesc').textContent = '';
+    $('sheetBody').innerHTML = '<div class="added">' +
+      '<span class="ring"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg></span>' +
+      '<p><b>' + (qty > 1 ? qty + ' x ' : '') + esc(item.name) + '</b><br>' +
+      'Your order: ' + n + (n === 1 ? ' item' : ' items') + ', ' + money(cartTotal()) + ' with tax.</p></div>';
+    $('sheetPick').hidden = true;
+    $('sheetDone').hidden = false;
+    $('doneCheckout').textContent = 'Check out · ' + money(cartTotal());
+    setTimeout(function(){ $('doneCheckout').focus(); }, 60);
+  }
+
+  function openCheckout(){
+    if (!$('sheet').hidden){
+      var sh = $('sheet');
+      sh.classList.remove('on');
+      setTimeout(function(){ sh.hidden = true; }, 320);
+    }
+    state.lastFocus = $('cartBtn');
+    paintCart();
+    show($('drawer'), $('drawerClose'));
+  }
+  $('doneCheckout').onclick = openCheckout;
+  $('doneMore').onclick = function(){ hide($('sheet')); };
+  $('checkoutBar').onclick = openCheckout;
+
+  function paintCheckoutBar(){
+    var n = cartQty();
+    var on = n > 0 && !state.sent;
+    $('checkoutBar').hidden = !on;
+    document.body.classList.toggle('has-cart', on);
+    if (on) $('checkoutSum').textContent = n + (n === 1 ? ' item' : ' items') + ' · ' + money(cartTotal());
+  }
 
   /* ---------- cart ---------- */
   function cartQty(){ return state.cart.reduce(function(s,l){ return s + l.qty; }, 0); }
@@ -926,6 +1001,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
 
   function paintCart(){
     $('cartCount').textContent = cartQty();
+    paintCheckoutBar();
     var body = $('drawerList'), foot = $('drawerFoot');
 
     if (state.sent) return;
@@ -1194,6 +1270,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
         '</div>';
         state.cart = [];
         $('cartCount').textContent = '0';
+        paintCheckoutBar();
       })
       .catch(function(){
         showError(cardToken ? $('cardErr') : err, 'We could not reach the kitchen. Please call (808) 935-8534 before trying again, so you are not charged twice.');
@@ -1249,7 +1326,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
     if (state.lastFocus && state.lastFocus.focus) state.lastFocus.focus();
   }
 
-  $('cartBtn').onclick = function(){ state.lastFocus = this; paintCart(); show($('drawer'), $('drawerClose')); };
+  $('cartBtn').onclick = openCheckout;
   $('drawerClose').onclick = function(){ hide($('drawer')); };
   $('sheetClose').onclick = function(){ hide($('sheet')); };
   $('scrim').onclick = function(){
