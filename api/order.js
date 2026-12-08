@@ -28,6 +28,7 @@ import {
 import { specialsPlan } from './_specials.js';
 import { orderAlert, sendOrderAlert } from './_notify.js';
 import { payEnabled, chargeOrder, clientIp } from './_pay.js';
+import { parseSpecialName } from './menu.js';
 
 const BULLET = '\u00b7';
 const MAX_LINE_ITEMS = 40;
@@ -52,6 +53,29 @@ export function checkModifiers(item, modifierIds, modifiers) {
     if (!mod.available) {
       return `${mod.name} is off the menu today. Please pick another option.`;
     }
+  }
+  return null;
+}
+
+const DAY_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+// A daily plate is cooked on its own day. The pickup day is a dropdown the
+// customer can change after the plate is in the cart, so nothing on the page
+// stops "Tuesday Special - Street Taco's Plate" being picked up on a
+// Wednesday, and the kitchen would get a taco ticket on fish day. Anything
+// whose name is not a weekday plate (a sandwich, a drink) can go any day.
+// Returns the reason to refuse, or null when the day is right.
+export function checkSpecialDay(item, day) {
+  const bound = parseSpecialName(item?.name);
+  if (!bound) return null;
+  const plateDay = DAY_LABELS[bound.weekday];
+  if (bound.weekday !== day.weekday) {
+    return `${bound.dish} is the ${plateDay} special. Change the pickup day to ${plateDay}, or take it out of your order.`;
+  }
+  // Clover's item says "Tuesday", not which Tuesday. This week's board is
+  // the only one posted, so next Tuesday might be a different plate.
+  if (!day.thisWeek) {
+    return `${bound.dish} is this week's ${plateDay} special. Next week's plates are not posted yet.`;
   }
   return null;
 }
@@ -173,6 +197,9 @@ export default async function handler(req, res) {
       if (isCounterOnly(item)) {
         return bad(res, `${item.name} is counter only today, not available to order online.`);
       }
+
+      const wrongDay = checkSpecialDay(item, day);
+      if (wrongDay) return bad(res, wrongDay);
 
       const modifierIds = Array.isArray(line.modifierIds)
         ? line.modifierIds.filter((id) => typeof id === 'string' && id.length > 3).slice(0, 12)

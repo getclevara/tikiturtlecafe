@@ -954,7 +954,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
         '<div class="mg"><label class="lb" for="cDay">Pickup day</label>' +
           '<select class="field" id="cDay">' + state.menu.special.days.map(function(d,i){
             return '<option value="' + i + '"' + (day && d.date === day.date ? ' selected' : '') + '>' +
-              (d.isToday ? 'Today' : d.dayName + ', ' + d.dateLabel) + ' · ' + esc(d.name) + '</option>';
+              (d.isToday ? 'Today, ' + d.dateLabel : d.dayName + ', ' + d.dateLabel) + '</option>';
           }).join('') + '</select></div>' +
         '<div class="mg"><label class="lb" for="cTime">Pickup time</label>' +
           (canOrder && slots.length
