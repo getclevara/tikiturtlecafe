@@ -118,14 +118,15 @@ async function pickupOrderTypeId(mId) {
   if (orderTypeCache.id && Date.now() - orderTypeCache.at < 30 * 60 * 1000) return orderTypeCache.id;
   try {
     const types = await cloverFetch(`/v3/merchants/${mId}/order_types?limit=100`);
-    // The cafe has no curbside or delivery, so those types are never used even
-    // if their label says "online". Counter pickup wins over a generic online type.
-    const list = (types?.elements || []).filter(
-      (t) => t && !t.deleted && !/curb|deliver/i.test(t.label || '')
-    );
+    // The online type is the one Clover accepts for these orders. On Dec 8
+    // switching to "In-store Pickup" made Clover refuse every web order with
+    // a 400, so do not change this pick without a real test order. The
+    // "curbside" wording on receipts belongs to that order type's settings in
+    // Clover and is fixed there, not here.
+    const list = (types?.elements || []).filter((t) => t && !t.deleted);
     const match =
-      list.find((t) => /pick\s*up|pickup|to.?go|take.?out/i.test(t.label || '')) ||
       list.find((t) => /online/i.test(t.label || '')) ||
+      list.find((t) => /pick\s*up|pickup|to.?go|take.?out/i.test(t.label || '')) ||
       list[0];
     console.log('order type for web orders:', match?.label || 'none');
     orderTypeCache = { at: Date.now(), id: match?.id || null };

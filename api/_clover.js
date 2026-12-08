@@ -59,8 +59,17 @@ export async function cloverFetch(path, options = {}) {
   const body = await res.text();
   if (!res.ok) {
     // Never echo the response body straight out to the caller: Clover error
-    // payloads can repeat request headers.
-    throw new CloverError(`Clover responded ${res.status} for ${path}`, res.status === 401 ? 503 : 502);
+    // payloads can repeat request headers. Only Clover's own one-line reason
+    // is kept, and it goes to the server log, never to the customer.
+    let reason = '';
+    try {
+      const parsed = JSON.parse(body);
+      reason = String(parsed?.message || parsed?.error?.message || '').slice(0, 200);
+    } catch {}
+    throw new CloverError(
+      `Clover responded ${res.status} for ${path}${reason ? `: ${reason}` : ''}`,
+      res.status === 401 ? 503 : 502
+    );
   }
   try {
     return body ? JSON.parse(body) : null;
