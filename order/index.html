@@ -889,6 +889,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
       qty: state.sheetQty,
       mods: mods.map(function(m){ return { id:m.id, name:m.name, price:m.price||0 }; }),
       note: noteEl ? noteEl.value.trim() : '',
+      taxRate: Number(state.sheetItem.taxRate) || 0,
       // A daily plate belongs to the day it was picked from. Sandwiches and
       // drinks carry nothing here and can go any day.
       plateDay: itemById(state.sheetItem.id) && state.day
@@ -902,7 +903,18 @@ footer a{color:var(--ocean-mid);font-weight:600}
 
   /* ---------- cart ---------- */
   function cartQty(){ return state.cart.reduce(function(s,l){ return s + l.qty; }, 0); }
-  function cartTotal(){ return state.cart.reduce(function(s,l){ return s + l.unit * l.qty; }, 0); }
+  /* Worked in cents so floating point never puts a stray penny on a card.
+     GE is rounded once on the whole order, the way a register does it; the
+     server still refuses to charge if Clover's own total disagrees. */
+  function cartSubtotalCents(){
+    return state.cart.reduce(function(s,l){ return s + Math.round(l.unit * 100) * l.qty; }, 0);
+  }
+  function cartTaxCents(){
+    return Math.round(state.cart.reduce(function(s,l){
+      return s + Math.round(l.unit * 100) * l.qty * (l.taxRate || 0);
+    }, 0));
+  }
+  function cartTotal(){ return (cartSubtotalCents() + cartTaxCents()) / 100; }
 
   function bumpCart(){
     var c = $('cartCount');
@@ -961,10 +973,12 @@ footer a{color:var(--ocean-mid);font-weight:600}
       }).join('') +
       '<div class="totals">' +
         '<div class="trow"><span>Items</span><span>' + cartQty() + '</span></div>' +
-        '<div class="trow big"><span>Estimated total</span><span>' + money(cartTotal()) + '</span></div>' +
+        '<div class="trow"><span>Subtotal</span><span>' + money(cartSubtotalCents() / 100) + '</span></div>' +
+        '<div class="trow"><span>Hawaii GE tax</span><span>' + money(cartTaxCents() / 100) + '</span></div>' +
+        '<div class="trow big"><span>Total</span><span>' + money(cartTotal()) + '</span></div>' +
       '</div>' +
       '<p class="fineprint">' + esc(state.menu.cardFeeNote || '') +
-        (payOn() ? ' This is the full amount, nothing added at pickup.' : ' Tax is added at the register.') + '</p>' +
+        (payOn() ? ' This is the full amount, nothing added at pickup.' : '') + '</p>' +
       '<div style="margin-top:1.4rem">' +
         '<div class="mg"><label class="lb" for="cName">Name for the order</label><input class="field" id="cName" autocomplete="name" maxlength="60" placeholder="Who is picking up?"></div>' +
         '<div class="mg"><label class="lb" for="cPhone">Mobile number</label><input class="field" id="cPhone" type="tel" autocomplete="tel" maxlength="25" placeholder="(808) 555-0123"></div>' +
