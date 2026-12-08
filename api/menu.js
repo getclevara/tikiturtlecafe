@@ -85,15 +85,19 @@ async function liveMenu() {
 
   const modifierGroups = {};
   for (const g of groups?.elements || []) {
-    modifierGroups[g.id] = {
+    const group = {
       name: g.name,
       required: (g.minRequired || 0) > 0,
       min: g.minRequired || 0,
       max: g.maxAllowed || 0,
       modifiers: (g.modifiers?.elements || [])
         .filter((m) => m && m.name)
+        // Switched off in Clover means it is not on offer. Without this the
+        // page keeps selling a meat the kitchen is not cooking.
+        .filter((m) => m.available !== false && m.hidden !== true)
         .map((m) => ({ id: m.id, name: m.name, price: centsToDollars(m.price || 0) }))
     };
+    if (group.modifiers.length) modifierGroups[g.id] = group;
   }
 
   const byBucket = new Map();
@@ -312,11 +316,25 @@ export default async function handler(req, res) {
 // this is how the flags that stand in for one get checked against reality.
 async function inventoryAudit() {
   const mId = merchantId();
-  const [items, cats] = await Promise.all([
+  const [items, cats, groups] = await Promise.all([
     cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CitemStock%2Ctags&limit=1000`),
-    cloverFetch(`/v3/merchants/${mId}/categories?limit=200`)
+    cloverFetch(`/v3/merchants/${mId}/categories?limit=200`),
+    cloverFetch(`/v3/merchants/${mId}/modifier_groups?expand=modifiers&limit=200`)
   ]);
   return {
+    modifierGroups: (groups?.elements || []).map((g) => ({
+      id: g.id,
+      name: g.name,
+      minRequired: g.minRequired || 0,
+      maxAllowed: g.maxAllowed || 0,
+      modifiers: (g.modifiers?.elements || []).map((m) => ({
+        id: m.id,
+        name: m.name,
+        price: centsToDollars(m.price || 0),
+        available: m.available,
+        hidden: m.hidden
+      }))
+    })),
     itemCount: (items?.elements || []).length,
     categories: (cats?.elements || []).map((c) => ({ id: c.id, name: c.name, sortOrder: c.sortOrder })),
     items: (items?.elements || []).map((i) => ({
