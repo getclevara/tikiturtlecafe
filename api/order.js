@@ -214,7 +214,7 @@ export default async function handler(req, res) {
     for (const g of groups?.elements || []) {
       let offered = 0;
       for (const m of g.modifiers?.elements || []) {
-        if (m?.id) modifiers.set(m.id, { name: m.name, groupId: g.id, available: m.available !== false });
+        if (m?.id) modifiers.set(m.id, { name: m.name, price: Number(m.price) || 0, groupId: g.id, available: m.available !== false });
         if (m?.id && m.available !== false) offered += 1;
       }
       groupRules.set(g.id, { name: g.name || '', min: groupMinimum(g), offered });
@@ -251,7 +251,14 @@ export default async function handler(req, res) {
         lineItems.push({
           item: { id: item.id },
           note: clean(line.note, 120) || undefined,
-          modifications: modifierIds.map((id) => ({ modifier: { id } }))
+          // Clover's atomic order refuses a modifier sent as a bare id with
+          // "data validation error" (Dec 8, every taco plate failed). Send it
+          // the way Clover's own docs do: id and name, plus the amount in
+          // cents, all read from the register so nothing is overridden.
+          modifications: modifierIds.map((id) => {
+            const mod = modifiers.get(id);
+            return { modifier: { id, name: mod?.name || '' }, name: mod?.name || '', amount: mod?.price || 0 };
+          })
         });
       }
       subtotal += centsToDollars(item.price) * Number(line.quantity);
