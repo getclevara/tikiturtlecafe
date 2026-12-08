@@ -32,6 +32,25 @@ function bad(res, message) {
   return res.status(400).json({ error: message });
 }
 
+// A browser can send any id it likes, so check each one against the
+// register: it has to exist, belong to a group this item carries, and be
+// something the cafe is offering. Four of the five taco meats were switched
+// off on Dec 7 and nothing was stopping an order for one of them.
+// Returns the reason to refuse, or null when the choices are all real.
+export function checkModifiers(item, modifierIds, modifiers) {
+  const itemGroups = new Set((item.modifierGroups?.elements || []).map((g) => g.id));
+  for (const id of modifierIds) {
+    const mod = modifiers.get(id);
+    if (!mod || !itemGroups.has(mod.groupId)) {
+      return `That choice is not on the menu for ${item.name}.`;
+    }
+    if (!mod.available) {
+      return `${mod.name} is off the menu today. Please pick another option.`;
+    }
+  }
+  return null;
+}
+
 function clean(value, max = 140) {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
 }
@@ -140,21 +159,8 @@ export default async function handler(req, res) {
         ? line.modifierIds.filter((id) => typeof id === 'string' && id.length > 3).slice(0, 12)
         : [];
 
-      // A browser can send any id it likes, so check each one against the
-      // register: it has to exist, belong to a group this item carries, and
-      // be something the cafe is offering. Four of the five taco meats were
-      // switched off on Dec 7, and nothing here was stopping an order for
-      // one of them.
-      const itemGroups = new Set((item.modifierGroups?.elements || []).map((g) => g.id));
-      for (const id of modifierIds) {
-        const mod = modifiers.get(id);
-        if (!mod || !itemGroups.has(mod.groupId)) {
-          return bad(res, `That choice is not on the menu for ${item.name}.`);
-        }
-        if (!mod.available) {
-          return bad(res, `${mod.name} is off the menu today. Please pick another option.`);
-        }
-      }
+      const refusal = checkModifiers(item, modifierIds, modifiers);
+      if (refusal) return bad(res, refusal);
 
       for (let n = 0; n < Number(line.quantity); n += 1) {
         lineItems.push({
