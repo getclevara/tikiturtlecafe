@@ -4,6 +4,7 @@
 User-agent: *
 Allow: /$
 Allow: /index.html
+Allow: /order
 Disallow: /staff/
 Disallow: /waste-tracker/
 Disallow: /bus-order/
@@ -17,6 +18,7 @@ Disallow: /Pictures/
 User-agent: GPTBot
 Allow: /$
 Allow: /index.html
+Allow: /order
 Allow: /llms.txt
 Disallow: /staff/
 Disallow: /waste-tracker/
@@ -26,6 +28,7 @@ Disallow: /funding/
 User-agent: ClaudeBot
 Allow: /$
 Allow: /index.html
+Allow: /order
 Allow: /llms.txt
 Disallow: /staff/
 Disallow: /waste-tracker/
@@ -35,6 +38,7 @@ Disallow: /funding/
 User-agent: PerplexityBot
 Allow: /$
 Allow: /index.html
+Allow: /order
 Allow: /llms.txt
 Disallow: /staff/
 Disallow: /waste-tracker/
@@ -44,6 +48,7 @@ Disallow: /funding/
 User-agent: Google-Extended
 Allow: /$
 Allow: /index.html
+Allow: /order
 Allow: /llms.txt
 
 Sitemap: https://tikiturtlehi.com/sitemap.xml
