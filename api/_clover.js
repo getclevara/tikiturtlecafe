@@ -103,13 +103,20 @@ export const centsToDollars = (cents) => Math.round(cents) / 100;
 // Clover gives an item two switches and both move the register and the
 // website together: "In stock" marks it sold out everywhere, "Show on POS"
 // takes it off the register as well. Neither says "we are still selling this
-// at the counter, just not online."
+// at the counter, just not online", and the item screen has no online
+// on/off of its own: the only per-item online fields are the online name and
+// description.
 //
-// So that third state rides on a Clover label. Labels are grouping only: the
-// register pays them no attention and selling is untouched. Put the label
-// "Not Online" on an item and this side drops it from online ordering while
-// the counter carries on as normal.
-const OFFLINE_LABELS = [
+// So that third state rides on a Clover CATEGORY named "Not Online". A
+// category is grouping and reporting only, so selling is untouched. Put the
+// item in it and this side drops it from online ordering while the counter
+// carries on as normal; take it out and the website has it back.
+//
+// Clover labels are read here too, for anyone who reaches for those first,
+// but a label is not the thing to use: on the item screen labels sit under
+// "Order printing" and decide which printer a ticket goes to, so one on an
+// item can send its kitchen ticket to the wrong place or nowhere.
+const OFFLINE_NAMES = [
   'not online',
   'no online',
   'online off',
@@ -120,7 +127,12 @@ const OFFLINE_LABELS = [
   'in-store only'
 ];
 
+const normalize = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
 export function isCounterOnly(item) {
-  const tags = item?.tags?.elements || [];
-  return tags.some((t) => OFFLINE_LABELS.includes(String(t?.name || '').trim().replace(/\s+/g, ' ').toLowerCase()));
+  const names = [
+    ...(item?.tags?.elements || []),
+    ...(item?.categories?.elements || [])
+  ].map((x) => normalize(x?.name));
+  return names.some((n) => OFFLINE_NAMES.includes(n));
 }

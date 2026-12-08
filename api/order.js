@@ -106,7 +106,7 @@ export default async function handler(req, res) {
     // Read the real menu back from Clover so a tampered cart cannot invent an
     // item, a price, or a modifier.
     const [inventory, orderTypeId] = await Promise.all([
-      cloverFetch(`/v3/merchants/${mId}/items?expand=modifierGroups%2Ctags&limit=1000`),
+      cloverFetch(`/v3/merchants/${mId}/items?expand=modifierGroups%2Ctags%2Ccategories&limit=1000`),
       pickupOrderTypeId(mId)
     ]);
     const catalog = new Map(

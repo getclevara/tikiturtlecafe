@@ -178,24 +178,35 @@ Clover's two switches both move the register and the website together.
 "In stock" off marks a dish sold out everywhere, including on the register.
 "Show on POS" off takes it off the register too. Neither of them says
 "we are still selling this at the counter, we just do not want it ordered
-online", which is a thing the cafe needs on any day the kitchen has only so
-many portions and wants them to go to walk-ins.
+online", which the cafe needs on any day the kitchen has a set number of
+portions and wants them to go to walk-ins.
 
-So that third state rides on a **Clover label**. Labels are grouping only:
-the register does not read them and selling is untouched by them.
+The item screen has no online on/off either. Checked on Dec 7 against the
+real item: the only per-item online fields Clover offers are the online name
+and the online description.
 
-1. Clover dashboard > Inventory > Labels > create a label named
-   **Not Online**.
-2. Put that label on the item. Take it off when the dish should be orderable
-   again.
+So that state rides on a **Clover category**. Categories are grouping and
+reporting only, so selling is untouched by them.
+
+1. Clover dashboard > Items > Categories > Add category, named
+   **Not Online**. One time only.
+2. On the dish: Items > Item list > the item > Categories > Assign
+   categories > tick **Not Online** > Save. The item keeps Daily Special as
+   well, so the register is unchanged.
+3. Untick it to put the dish back on the website.
 
 `isCounterOnly` in `api/_clover.js` reads it, and accepts a few spellings of
 the same intent (`Not Online`, `No Online`, `Counter Only`, `In Store Only`,
-`Hide Online`, `Online Off`), case and spacing ignored. A labelled item is
+`Hide Online`, `Online Off`), case and spacing ignored. A marked item is
 dropped from the browsable menu, dropped from the anytime bowls, and refused
 by `api/order.js` even if a tampered cart asks for it by id. The day's plate
 is the one place it is still named, because a customer standing on the page
 should be told the cafe has it and where to get it.
+
+Clover labels are read the same way, for anyone who reaches for those first,
+but a label is the wrong tool here: on the item screen labels sit under
+"Order printing" and decide which printer a ticket goes to, so putting one on
+an item can send its kitchen ticket somewhere unintended.
 
 ### The four states a day can be in
 
