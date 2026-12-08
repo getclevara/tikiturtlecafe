@@ -982,7 +982,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
       '<div style="margin-top:1.4rem">' +
         '<div class="mg"><label class="lb" for="cName">Name for the order</label><input class="field" id="cName" autocomplete="name" maxlength="60" placeholder="Who is picking up?"></div>' +
         '<div class="mg"><label class="lb" for="cPhone">Mobile number</label><input class="field" id="cPhone" type="tel" autocomplete="tel" maxlength="25" placeholder="(808) 555-0123"></div>' +
-        '<div class="mg"><label class="lb" for="cEmail">Email for your receipt <span style="font-weight:400;color:var(--ink-soft)">(optional)</span></label><input class="field" id="cEmail" type="email" autocomplete="email" maxlength="120" placeholder="you@example.com"></div>' +
+        '<div class="mg"><label class="lb" for="cEmail">Email for your receipt</label><input class="field" id="cEmail" type="email" autocomplete="email" maxlength="120" required aria-required="true" placeholder="you@example.com"></div>' +
         '<div class="mg"><label class="lb" for="cDay">Pickup day</label>' +
           '<select class="field" id="cDay">' + state.menu.special.days.map(function(d,i){
             return '<option value="' + i + '"' + (day && d.date === day.date ? ' selected' : '') + '>' +
@@ -1127,7 +1127,8 @@ footer a{color:var(--ocean-mid);font-weight:600}
 
     if (name.trim().length < 2){ err.innerHTML = '<div class="err">We need a name for the order.</div>'; $('cName').focus(); return; }
     if (phone.replace(/\D/g,'').length < 10){ err.innerHTML = '<div class="err">We need a mobile number we can reach you on.</div>'; $('cPhone').focus(); return; }
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ showError(err, 'That email does not look right. Fix it or leave it blank.'); $('cEmail').focus(); return; }
+    if (!email){ showError(err, 'We need an email to send your receipt to.'); $('cEmail').focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ showError(err, 'That email does not look right. Please check it.'); $('cEmail').focus(); return; }
     err.innerHTML = '';
     $('cardErr').innerHTML = '';
 
@@ -1146,7 +1147,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
         method:'POST',
         headers:{ 'Content-Type':'application/json' },
         body: JSON.stringify({
-          customerName: name, customerPhone: phone, customerEmail: email || undefined,
+          customerName: name, customerPhone: phone, customerEmail: email,
           pickupDate: state.day ? state.day.date : '',
           pickupAt: when, note: note,
           cardToken: cardToken || undefined,

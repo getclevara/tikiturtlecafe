@@ -124,13 +124,14 @@ export default async function handler(req, res) {
   // The total the page actually showed. The card is never charged more
   // than this, whatever the register comes back with.
   const agreedCents = Number.isFinite(Number(body.agreedTotal)) ? Math.round(Number(body.agreedTotal)) : null;
-  const rawEmail = clean(body.customerEmail, 120);
-  // Optional. A mistyped address is dropped rather than refusing an
-  // order that is otherwise fine: the phone is the contact that matters.
-  const customerEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(rawEmail) ? rawEmail : '';
+  // Required: every customer gets a receipt. Checked here as well as on
+  // the page, because the page is not the only thing that can call this.
+  const customerEmail = clean(body.customerEmail, 120);
 
   if (customerName.length < 2) return bad(res, 'We need a name for the order.');
   if (customerPhone.replace(/\D/g, '').length < 10) return bad(res, 'We need a phone number we can reach you on.');
+  if (!customerEmail) return bad(res, 'We need an email to send your receipt to.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(customerEmail)) return bad(res, 'That email does not look right. Please check it.');
 
   // The pickup day has to be a day the cafe actually offers. A browser can
   // send anything, so the server decides, not the page.
