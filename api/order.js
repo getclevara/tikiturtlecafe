@@ -23,6 +23,7 @@ import {
   isSellable,
   isCounterOnly,
   centsToDollars,
+  groupMinimum,
   CloverError
 } from './_clover.js';
 import { specialsPlan } from './_specials.js';
@@ -76,6 +77,26 @@ export function checkSpecialDay(item, day) {
   // the only one posted, so next Tuesday might be a different plate.
   if (!day.thisWeek) {
     return `${bound.dish} is this week's ${plateDay} special. Next week's plates are not posted yet.`;
+  }
+  return null;
+}
+
+// The page will not add an item until its required choices are made, but
+// the page is not the only thing that can call this. A taco plate with no
+// meat is a ticket the kitchen cannot cook.
+// `groups` maps a group id to { name, min, offered } where offered counts the
+// choices switched on today. Returns the reason to refuse, or null.
+export function checkRequired(item, modifierIds, modifiers, groups) {
+  for (const ref of item.modifierGroups?.elements || []) {
+    const group = groups.get(ref.id);
+    if (!group || group.min < 1 || group.offered < 1) continue;
+    const picked = modifierIds.filter((id) => modifiers.get(id)?.groupId === ref.id).length;
+    if (picked < group.min) {
+      const dish = parseSpecialName(item.name)?.dish || item.name;
+      return /\b(meat|protein)\b/i.test(group.name)
+        ? `Please pick a meat for the ${dish}.`
+        : `Please choose ${group.name} for the ${dish}.`;
+    }
   }
   return null;
 }
@@ -180,10 +201,14 @@ export default async function handler(req, res) {
     // Every modifier the register knows, with the group it belongs to and
     // whether the cafe is actually offering it today.
     const modifiers = new Map();
+    const groupRules = new Map();
     for (const g of groups?.elements || []) {
+      let offered = 0;
       for (const m of g.modifiers?.elements || []) {
         if (m?.id) modifiers.set(m.id, { name: m.name, groupId: g.id, available: m.available !== false });
+        if (m?.id && m.available !== false) offered += 1;
       }
+      groupRules.set(g.id, { name: g.name || '', min: groupMinimum(g), offered });
     }
     const catalog = new Map(
       (inventory?.elements || []).filter(isSellable).map((item) => [item.id, item])
@@ -209,7 +234,8 @@ export default async function handler(req, res) {
         ? line.modifierIds.filter((id) => typeof id === 'string' && id.length > 3).slice(0, 12)
         : [];
 
-      const refusal = checkModifiers(item, modifierIds, modifiers);
+      const refusal = checkModifiers(item, modifierIds, modifiers)
+        || checkRequired(item, modifierIds, modifiers, groupRules);
       if (refusal) return bad(res, refusal);
 
       for (let n = 0; n < Number(line.quantity); n += 1) {

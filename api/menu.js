@@ -32,6 +32,7 @@ import {
   CloverError
 } from './_clover.js';
 import { publicPayConfig } from './_pay.js';
+import { groupMinimum } from './_clover.js';
 
 const CACHE_MS = 5 * 60 * 1000;
 let cache = { at: 0, payload: null };
@@ -113,8 +114,8 @@ async function liveMenu() {
   for (const g of groups?.elements || []) {
     const group = {
       name: g.name,
-      required: (g.minRequired || 0) > 0,
-      min: g.minRequired || 0,
+      required: groupMinimum(g) > 0,
+      min: groupMinimum(g),
       max: g.maxAllowed || 0,
       modifiers: (g.modifiers?.elements || [])
         .filter((m) => m && m.name)

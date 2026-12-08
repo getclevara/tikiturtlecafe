@@ -136,3 +136,17 @@ export function isCounterOnly(item) {
   ].map((x) => normalize(x?.name));
   return names.some((n) => OFFLINE_NAMES.includes(n));
 }
+
+// How many choices a modifier group needs, as the website enforces it.
+//
+// Clover's own minimum stands, except a meat or protein choice is always
+// required online: "Meat Choice" on the taco plate is minimum 0 in Clover,
+// which let a plate go to the kitchen with no meat on it. This only changes
+// the website. The register keeps Clover's setting, so the counter is not
+// forced into a choice it does not want.
+const MEAT_GROUP = /\b(meat|protein)\b/i;
+
+export function groupMinimum(group) {
+  const clover = Number(group?.minRequired) || 0;
+  return MEAT_GROUP.test(String(group?.name || '')) ? Math.max(1, clover) : clover;
+}
