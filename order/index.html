@@ -1044,6 +1044,12 @@ footer a{color:var(--ocean-mid);font-weight:600}
     });
   }
 
+  /* Every checkout error goes through here so it is always on screen. */
+  function showError(box, text){
+    box.innerHTML = '<div class="err" role="alert">' + esc(text) + '</div>';
+    box.scrollIntoView({ block:'center', behavior:'smooth' });
+  }
+
   /* Reads whatever Clover put in result.errors. The docs show the loop but
      never the shape of each value, so handle a string or an object. */
   function cardErrorText(result){
@@ -1114,10 +1120,16 @@ footer a{color:var(--ocean-mid);font-weight:600}
           })
         })
       })
-      .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, body:j }; }); })
+      .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, status:r.status, body:j }; }); })
       .then(function(res){
         if (!res.ok){
-          err.innerHTML = '<div class="err">' + esc(res.body.error || 'That did not go through.') + '</div>';
+          // A refused card is reported next to the card fields, where the
+          // customer is looking. The top of the drawer is scrolled out of
+          // view by then, and a decline they never see reads as a success.
+          var paymentProblem = cardToken && (res.status === 402 || res.status === 409);
+          showError(paymentProblem ? $('cardErr') : err,
+            (paymentProblem ? 'Your order did not go through. ' : '') +
+            (res.body.error || 'That did not go through.'));
           reset();
           return;
         }
@@ -1142,7 +1154,7 @@ footer a{color:var(--ocean-mid);font-weight:600}
         $('cartCount').textContent = '0';
       })
       .catch(function(){
-        err.innerHTML = '<div class="err">We could not reach the kitchen. Please call (808) 935-8534.</div>';
+        showError(cardToken ? $('cardErr') : err, 'We could not reach the kitchen. Please call (808) 935-8534 before trying again, so you are not charged twice.');
         reset();
       });
     }
@@ -1155,9 +1167,9 @@ footer a{color:var(--ocean-mid);font-weight:600}
     }
 
     if (!pay.mounted){
-      $('cardErr').innerHTML = '<div class="err">' + (pay.failed
+      showError($('cardErr'), pay.failed
         ? 'We could not load the card form. Please call the cafe at (808) 935-8534 to order.'
-        : 'The card form is still loading. Give it a moment and try again.') + '</div>';
+        : 'The card form is still loading. Give it a moment and try again.');
       reset();
       return;
     }
@@ -1169,13 +1181,13 @@ footer a{color:var(--ocean-mid);font-weight:600}
     pay.clover.createToken().then(function(result){
       var bad = cardErrorText(result);
       if (bad || !result || !result.token){
-        $('cardErr').innerHTML = '<div class="err">' + esc(bad || 'Please check the card details and try again.') + '</div>';
+        showError($('cardErr'), bad || 'Please check the card details and try again.');
         reset();
         return;
       }
       sendOrder(result.token);
     }).catch(function(){
-      $('cardErr').innerHTML = '<div class="err">We could not reach the card network. Please try again.</div>';
+      showError($('cardErr'), 'We could not reach the card network. Nothing was charged. Please try again.');
       reset();
     });
   };
