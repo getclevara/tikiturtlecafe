@@ -53,6 +53,10 @@ export async function specialsMeta() {
     doleWhip: data.doleWhip || '',
     servedFrom: data.servedFrom || '',
     servedTo: data.servedTo || '',
+    // Weekdays the cafe is shut for a holiday, keyed by date: "2026-12-25":
+    // "Christmas". They drop off the board and the order form entirely, so
+    // nobody can book a pickup the kitchen will not be there for.
+    closedDates: data.closedDates && typeof data.closedDates === 'object' ? data.closedDates : {},
     photos,
     notes
   };
@@ -67,7 +71,7 @@ function mondayOf(d) {
 
 // Every weekday the cafe is open, from today out to the order horizon. No
 // dish attached yet: /api/menu fills that in from Clover.
-export function calendarDays(now = new Date()) {
+export function calendarDays(now = new Date(), closedDates = {}) {
   const today = hiloToday(now);
   const thisMonday = isoDate(mondayOf(today));
   const days = [];
@@ -76,6 +80,7 @@ export function calendarDays(now = new Date()) {
     d.setDate(d.getDate() + i);
     const dow = d.getDay();
     if (dow === 0 || dow === 6) continue; // the cafe is closed weekends
+    if (closedDates[isoDate(d)]) continue; // closed for a holiday
     days.push({
       date: isoDate(d),
       weekday: dow,
@@ -95,5 +100,25 @@ export function calendarDays(now = new Date()) {
 // Used by /api/order, which only needs to know the day is real and open.
 export async function specialsPlan(now = new Date()) {
   const meta = await specialsMeta();
-  return { ...meta, horizonDays: ORDER_HORIZON_DAYS, days: calendarDays(now) };
+  return { ...meta, horizonDays: ORDER_HORIZON_DAYS, days: calendarDays(now, meta.closedDates) };
+}
+
+// Holiday closures that fall inside the order window, for the page to name.
+export function upcomingClosures(now = new Date(), closedDates = {}) {
+  const today = hiloToday(now);
+  const out = [];
+  for (let i = 0; i <= ORDER_HORIZON_DAYS; i += 1) {
+    const d = new Date(today);
+    d.setDate(d.getDate() + i);
+    const label = closedDates[isoDate(d)];
+    if (label) {
+      out.push({
+        date: isoDate(d),
+        dayName: DAY_NAMES[d.getDay()],
+        dateLabel: `${MONTHS[d.getMonth()]} ${d.getDate()}`,
+        label: String(label)
+      });
+    }
+  }
+  return out;
 }

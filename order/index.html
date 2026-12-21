@@ -607,10 +607,16 @@ body.modal-open .checkout-bar{display:none}
       ? 'Today\u2019s plate \u00b7 ' + day.dayName
       : 'Order ahead \u00b7 ' + day.dayName + ', ' + day.dateLabel;
 
-    $('plateName').textContent = unposted ? 'Plate not posted yet' : day.name;
+    // A day this week with nothing on the board is a day with no plate, not
+    // one still waiting to be posted.
+    var noPlate = unposted && day.thisWeek;
+    $('plateName').textContent = noPlate ? 'No plate special' : unposted ? 'Plate not posted yet' : day.name;
 
     var line;
-    if (unposted){
+    if (noPlate){
+      line = 'There is no plate special ' + (day.isToday ? 'today' : 'on ' + day.dayName) +
+        '. Everything else on the menu can still be ordered for pickup.';
+    } else if (unposted){
       line = 'We put each week\u2019s plates up a few days ahead. Everything else on the menu can still be pre-ordered for ' +
         day.dayName + ', and the plate goes live here as soon as it is set.';
     } else if (closedForToday(day)){
@@ -724,15 +730,20 @@ body.modal-open .checkout-bar{display:none}
       lead.textContent = closedForToday(sp.days[0])
         ? 'Closed for today \u00b7 pick a day to order ahead'
         : 'Ordering ahead? Pick any day this week';
+      // Name holiday closures so a missing day reads as closed, not broken.
+      var shut = (sp.closures || []).map(function(c){
+        return c.dayName.slice(0,3) + ' ' + c.dateLabel + ' (' + c.label + ')';
+      });
+      if (shut.length) lead.textContent += ' \u00b7 Closed ' + shut.join(' & ');
     }
     $('rail').innerHTML = sp.days.map(function(d, i){
       var on = state.day && state.day.date === d.date;
       var unposted = d.status === 'unposted';
       var name = unposted
-        ? '<div class="n muted">Not posted yet</div>'
+        ? '<div class="n muted">' + (d.thisWeek ? 'No plate special' : 'Not posted yet') + '</div>'
         : '<div class="n">' + esc(d.name) + '</div>';
       var foot = unposted
-        ? 'Menu to come'
+        ? (d.thisWeek ? 'Rest of menu open' : 'Menu to come')
         : closedForToday(d)
           ? 'Kitchen closed'
         : d.soldOut

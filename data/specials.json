@@ -5,6 +5,10 @@
   "servedFrom": "10:00",
   "servedTo": "14:00",
   "fallbackImage": "/IMG_0479.jpg",
+  "closedDates": {
+    "2026-12-24": "Christmas Eve",
+    "2026-12-25": "Christmas"
+  },
   "dishes": {
     "Corn Chowder Bowl": { "image": "", "note": "" },
     "Street Taco's Plate": { "image": "", "note": "with rice & beans" },

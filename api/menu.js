@@ -20,7 +20,7 @@
 // on this side.
 
 import { readFile } from 'node:fs/promises';
-import { calendarDays, specialsMeta, dishKey } from './_specials.js';
+import { calendarDays, specialsMeta, dishKey, upcomingClosures } from './_specials.js';
 import {
   cloverFetch,
   merchantId,
@@ -205,7 +205,7 @@ export function buildBoard(specialItems, meta, now) {
   for (const list of byWeekday.values()) list.sort((a, b) => b.price - a.price);
   anyDay.sort((a, b) => b.price - a.price);
 
-  const board = calendarDays(now).map((day) => {
+  const board = calendarDays(now, meta.closedDates || {}).map((day) => {
     // A Clover item names a weekday, not a date, so it only speaks for the
     // week it was put up on.
     const options = day.thisWeek ? (byWeekday.get(day.weekday) || []) : [];
@@ -304,6 +304,7 @@ export default async function handler(req, res) {
         servedTo: meta.servedTo,
         horizonDays: 7,
         days,
+        closures: upcomingClosures(new Date(), meta.closedDates),
         anytime
       },
       environment: cloverEnv(),
