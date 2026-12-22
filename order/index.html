@@ -189,6 +189,15 @@ a{color:inherit}
   align-self:flex-start;font-size:.66rem;letter-spacing:.12em;text-transform:uppercase;font-weight:700;
   background:rgba(26,58,74,.1);color:var(--text-mute);padding:.25rem .55rem;border-radius:999px
 }
+/* a limited item running low: same pill as sold out, in the warm accent */
+.tag-low{
+  align-self:flex-start;font-size:.66rem;letter-spacing:.12em;text-transform:uppercase;font-weight:700;
+  background:rgba(232,85,60,.12);color:#b23a24;padding:.25rem .55rem;border-radius:999px;margin-top:.5rem
+}
+/* the coral, darkened so small text on cream still passes AA contrast */
+.qleft{font-size:.8rem;font-weight:700;color:#b23a24}
+.qstep:disabled{opacity:.4;cursor:not-allowed}
+.qstep:disabled:hover{border-color:var(--line);background:#fff}
 
 /* reveal */
 .rv{opacity:0;transform:translateY(14px)}
@@ -418,6 +427,7 @@ body.modal-open .checkout-bar{display:none}
       <span class="qnum" id="qNum" aria-live="polite">1</span>
       <button class="qstep" id="qPlus" aria-label="One more">+</button>
       <div style="flex:1"></div>
+      <span class="qleft" id="qLeft" aria-live="polite"></span>
     </div>
     <button class="btn btn-coral btn-full" id="sheetAdd">Add to order</button>
     </div>
@@ -593,6 +603,29 @@ body.modal-open .checkout-bar{display:none}
     return null;
   }
 
+  /* Quantity limits. The cafe makes a set number of some things and Clover
+     says how many are left. stockLeft is null for anything without a limit,
+     which is most of the menu. The server checks again before any card is
+     charged, so this is about telling people early, not the only guard. */
+  var LOW_STOCK = 10;
+  function stockOf(item){
+    var n = item ? item.stockLeft : null;
+    return typeof n === 'number' && isFinite(n) ? Math.max(0, Math.floor(n)) : null;
+  }
+  function lowStockText(item){
+    var n = stockOf(item);
+    return n !== null && n > 0 && n <= LOW_STOCK ? 'Only ' + n + ' left' : '';
+  }
+  function inCart(id){
+    return state.cart.reduce(function(s,l){ return s + (l.itemId === id ? l.qty : 0); }, 0);
+  }
+  // How many more of this item the picker may add, counting what is already
+  // in the cart. 20 is the most any one line can carry.
+  function maxQty(item){
+    var n = stockOf(item);
+    return n === null ? 20 : Math.min(20, n - inCart(item.id));
+  }
+
   function paintPlate(){
     var sp = state.menu && state.menu.special;
     if (!sp || !sp.days.length) return;
@@ -632,6 +665,8 @@ body.modal-open .checkout-bar{display:none}
       line += day.isToday
         ? 'Served hot until 2 PM, while it lasts.'
         : 'Pick it up any time from 10:30 AM to 2 PM.';
+      var low = lowStockText(day);
+      if (low) line += ' ' + low + '.';
     }
     $('plateSub').textContent = line;
 
@@ -712,8 +747,10 @@ body.modal-open .checkout-bar{display:none}
     }
     box.hidden = false;
     box.innerHTML = opts.map(function(o, i){
+      var low = o.available ? lowStockText(o) : '';
       return '<button type="button" data-size="' + i + '"' + (o.available ? '' : ' disabled') + '>' +
-        esc(o.name) + ' \u00b7 ' + money(o.price) + (o.available ? '' : ' \u00b7 sold out') + '</button>';
+        esc(o.name) + ' \u00b7 ' + money(o.price) + (o.available ? '' : ' \u00b7 sold out') +
+        (low ? ' \u00b7 ' + esc(low.toLowerCase()) : '') + '</button>';
     }).join('');
     box.onclick = function(ev){
       var b = ev.target.closest('button[data-size]');
@@ -785,10 +822,12 @@ body.modal-open .checkout-bar{display:none}
       return '<section class="cat" id="cat-' + c.id + '">' +
         '<div class="cat-head"><h2>' + esc(c.name) + '</h2>' + (c.blurb ? '<p>' + esc(c.blurb) + '</p>' : '') + '</div>' +
         '<div class="grid">' + items.map(function(it, n){
-          var out = it.available === false;
+          var out = it.available === false || stockOf(it) === 0;
+          var low = out ? '' : lowStockText(it);
           return '<button class="card rv' + (out?' out':'') + '" data-cat="' + esc(c.id) + '" data-i="' + n + '"' + (out?' disabled':'') + ' style="transition-delay:' + Math.min(n*45,270) + 'ms">' +
             '<div class="card-top"><h3>' + esc(it.name) + '</h3><span class="p">' + money(it.price) + '</span></div>' +
             (it.description ? '<p class="desc">' + esc(it.description) + '</p>' : '') +
+            (low ? '<span class="tag-low">' + esc(low) + '</span>' : '') +
             (out ? '<span class="tag-out">Sold out today</span>'
                  : '<span class="add">Add<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg></span>') +
           '</button>';
@@ -918,17 +957,28 @@ body.modal-open .checkout-bar{display:none}
   function syncSheet(){
     var ok = sheetReady();
     var btn = $('sheetAdd');
+    var room = maxQty(state.sheetItem);
+    var n = stockOf(state.sheetItem);
+    $('qLeft').textContent = n === null ? '' : n === 0 ? 'Sold out' : 'Only ' + n + ' left';
+    $('qLeft').hidden = !(n !== null && n <= LOW_STOCK);
+    $('qPlus').disabled = state.sheetQty >= room;
+    if (room < 1){
+      btn.disabled = true;
+      btn.textContent = n === 0 ? 'Sold out' : 'All ' + n + ' left are in your order';
+      return;
+    }
     btn.disabled = !ok;
     btn.textContent = ok
       ? 'Add to order · ' + money(sheetUnit() * state.sheetQty)
       : 'Choose the required options';
   }
 
-  $('qPlus').onclick = function(){ state.sheetQty = Math.min(20, state.sheetQty + 1); $('qNum').textContent = state.sheetQty; syncSheet(); };
+  $('qPlus').onclick = function(){ state.sheetQty = Math.max(1, Math.min(maxQty(state.sheetItem), state.sheetQty + 1)); $('qNum').textContent = state.sheetQty; syncSheet(); };
   $('qMinus').onclick = function(){ state.sheetQty = Math.max(1, state.sheetQty - 1); $('qNum').textContent = state.sheetQty; syncSheet(); };
 
   $('sheetAdd').onclick = function(){
     if (!sheetReady()) return;
+    if (state.sheetQty > maxQty(state.sheetItem)) return;
     var mods = sheetMods();
     var noteEl = $('itemNote');
     state.cart.push({

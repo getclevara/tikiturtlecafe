@@ -22,6 +22,7 @@ import {
   ordersEnabled,
   isSellable,
   isCounterOnly,
+  stockLeft,
   centsToDollars,
   groupMinimum,
   CloverError
@@ -40,6 +41,45 @@ const MAX_QUANTITY = 20;
 function bad(res, message) {
   console.warn('[order] refused 400:', message);
   return res.status(400).json({ error: message });
+}
+
+// The order itself is fine, the cafe just does not have that many left.
+// A 409 so the page can tell it apart from a broken cart.
+function shortStock(res, message) {
+  console.warn('[order] refused 409:', message);
+  return res.status(409).json({ error: message, stock: true });
+}
+
+// The cafe makes a set number of some things and the website must never
+// sell more than are left. `wanted` maps an item id to how many the whole
+// cart asks for (one item can be on several lines with different choices),
+// `catalog` maps the id to the Clover item read back just now. Items with no
+// limit are skipped; see stockLeft in _clover.js for which counts are limits.
+// Returns the reason to refuse, or null.
+export function checkStock(wanted, catalog) {
+  for (const [itemId, qty] of wanted) {
+    const item = catalog.get(itemId);
+    const left = stockLeft(item);
+    if (left === null || qty <= left) continue;
+    const dish = parseSpecialName(item.name)?.dish || item.name;
+    return left <= 0
+      ? `${dish} just sold out. Please take it out of your order.`
+      : `Only ${left} ${dish} left. Please lower the quantity.`;
+  }
+  return null;
+}
+
+// Clover's docs do not say whether an order made through the REST atomic
+// order endpoint counts the stock down the way a register sale does. So the
+// count is read before the order and again after it is paid:
+//   unchanged       Clover did not count it, so we write the new count
+//   anything else   Clover (or the counter) already moved it, leave it be
+// Writing only on "unchanged" means the worst case is counting an order
+// twice, which can only make the site sell fewer, never more.
+// Returns the quantity to write, or null to leave Clover alone.
+export function stockToWrite(before, after, qty) {
+  if (!Number.isFinite(before) || !Number.isFinite(after) || !(qty > 0)) return null;
+  return after === before ? after - qty : null;
 }
 
 // A browser can send any id it likes, so check each one against the
@@ -203,7 +243,7 @@ export default async function handler(req, res) {
     // Read the real menu back from Clover so a tampered cart cannot invent an
     // item, a price, or a modifier.
     const [inventory, orderTypeId, groups] = await Promise.all([
-      cloverFetch(`/v3/merchants/${mId}/items?expand=modifierGroups%2Ctags%2Ccategories&limit=1000`),
+      cloverFetch(`/v3/merchants/${mId}/items?expand=modifierGroups%2Ctags%2Ccategories%2CitemStock&limit=1000`),
       pickupOrderTypeId(mId),
       cloverFetch(`/v3/merchants/${mId}/modifier_groups?expand=modifiers&limit=200`)
     ]);
@@ -225,6 +265,7 @@ export default async function handler(req, res) {
 
     const lineItems = [];
     const alertLines = [];
+    const wanted = new Map();
     let subtotal = 0;
 
     for (const line of cart) {
@@ -246,6 +287,8 @@ export default async function handler(req, res) {
       const refusal = checkModifiers(item, modifierIds, modifiers)
         || checkRequired(item, modifierIds, modifiers, groupRules);
       if (refusal) return bad(res, refusal);
+
+      wanted.set(item.id, (wanted.get(item.id) || 0) + Number(line.quantity));
 
       for (let n = 0; n < Number(line.quantity); n += 1) {
         lineItems.push({
@@ -270,6 +313,17 @@ export default async function handler(req, res) {
         note: clean(line.note, 120)
       });
     }
+
+    // Checked against the count read a moment ago, before anything is
+    // written to Clover or a card is touched.
+    const tooMany = checkStock(wanted, catalog);
+    if (tooMany) return shortStock(res, tooMany);
+
+    // The counts this order is about to use up, kept so they can be counted
+    // down once it is paid.
+    const limited = [...wanted]
+      .filter(([id]) => stockLeft(catalog.get(id)) !== null)
+      .map(([id, qty]) => ({ id, qty, name: catalog.get(id).name, before: Number(catalog.get(id).itemStock.quantity) }));
 
     const payload = {
       orderCart: {
@@ -388,6 +442,10 @@ export default async function handler(req, res) {
       }
     }
 
+    // The order is real now, paid or going to be paid at the counter, so
+    // what it used comes off the limited items. Never allowed to fail it.
+    await countDownStock(mId, limited);
+
     // Fire the ticket at the kitchen printer. A printer that is offline must
     // not lose the order: it is already saved in Clover either way.
     let printed = true;
@@ -438,6 +496,31 @@ export default async function handler(req, res) {
     const status = err instanceof CloverError ? err.status : 500;
     console.error('[order] failed', status, err?.message || err);
     return res.status(status).json({ error: 'We could not send that order. Please call the cafe at (808) 935-8534.' });
+  }
+}
+
+// Best effort, after the order is safe. Any failure here is logged with a
+// [stock] prefix and swallowed: the customer has paid and the kitchen has
+// the ticket, so a stock count that did not move is the cafe's to fix, not
+// a reason to tell them the order failed.
+async function countDownStock(mId, limited) {
+  for (const { id, qty, name, before } of limited) {
+    try {
+      const now = await cloverFetch(`/v3/merchants/${mId}/item_stocks/${id}`);
+      const after = Number(now?.quantity);
+      const next = stockToWrite(before, after, qty);
+      if (next === null) {
+        console.log('[stock] Clover already counted it', { item: name, before, after, qty });
+        continue;
+      }
+      await cloverFetch(`/v3/merchants/${mId}/item_stocks/${id}`, {
+        method: 'POST',
+        body: JSON.stringify({ item: { id }, quantity: next })
+      });
+      console.log('[stock] counted down', { item: name, from: after, to: next });
+    } catch (err) {
+      console.error('[stock] could not count down', name, err?.message || err);
+    }
   }
 }
 

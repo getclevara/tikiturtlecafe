@@ -27,6 +27,7 @@ import {
   hasToken,
   isSellable,
   isCounterOnly,
+  stockLeft,
   centsToDollars,
   cloverEnv,
   CloverError
@@ -104,7 +105,7 @@ export function itemTaxRate(item, defaultRate) {
 async function liveMenu() {
   const mId = merchantId();
   const [items, groups, taxes] = await Promise.all([
-    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CmodifierGroups%2Ctags%2CtaxRates&limit=1000`),
+    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CmodifierGroups%2Ctags%2CtaxRates%2CitemStock&limit=1000`),
     cloverFetch(`/v3/merchants/${mId}/modifier_groups?expand=modifiers&limit=200`),
     cloverFetch(`/v3/merchants/${mId}/tax_rates?limit=100`)
   ]);
@@ -137,12 +138,16 @@ async function liveMenu() {
     if (!byBucket.has(spec.id)) {
       byBucket.set(spec.id, { id: spec.id, name: spec.name, blurb: spec.blurb, image: spec.image, items: [] });
     }
+    // A limited item that has sold down to nothing is sold out, whatever
+    // its Clover switch says. See stockLeft for which counts are limits.
+    const left = stockLeft(item);
     byBucket.get(spec.id).items.push({
       id: item.id,
       name: item.name,
       description: item.alternateName || '',
       price: centsToDollars(item.price),
-      available: item.available !== false,
+      available: item.available !== false && (left === null || left > 0),
+      stockLeft: left,
       counterOnly: isCounterOnly(item),
       taxRate: itemTaxRate(item, defaultTax),
       modifierGroups: (item.modifierGroups?.elements || []).map((g) => g.id).filter((id) => modifierGroups[id])
@@ -192,6 +197,7 @@ export function buildBoard(specialItems, meta, now) {
       price: item.price,
       cashPrice: cashOf(item.price),
       available: item.available,
+      stockLeft: Number.isInteger(item.stockLeft) ? item.stockLeft : null,
       counterOnly: item.counterOnly === true,
       taxRate: item.taxRate || 0,
       modifierGroups: item.modifierGroups
@@ -225,6 +231,7 @@ export function buildBoard(specialItems, meta, now) {
         price: null,
         cashPrice: null,
         itemId: null,
+        stockLeft: null,
         modifierGroups: [],
         options: [],
         orderable: false,
@@ -241,6 +248,7 @@ export function buildBoard(specialItems, meta, now) {
       price: lead.price,
       cashPrice: lead.cashPrice,
       itemId: lead.itemId,
+      stockLeft: lead.stockLeft,
       modifierGroups: lead.modifierGroups,
       options,
       orderable: lead.available && !lead.counterOnly,
@@ -285,10 +293,12 @@ export default async function handler(req, res) {
     // not something that sold out at lunch: inventory holds a hundred of them.
     // Clover's own hosted page drops them, so this does too. The day's plate
     // is the one place a sold out item still gets shown, because there the
-    // customer needs to be told the kitchen cannot make it today.
+    // customer needs to be told the kitchen cannot make it today. A limited
+    // item that has sold down to nothing is the other: the cafe chose to
+    // count it, so it stays on the menu marked sold out rather than vanishing.
     const categories = menu.categories
       .filter((c) => c.id !== 'daily-special')
-      .map((c) => ({ ...c, items: c.items.filter((i) => i.available && !i.counterOnly) }))
+      .map((c) => ({ ...c, items: c.items.filter((i) => (i.available || i.stockLeft === 0) && !i.counterOnly) }))
       .filter((c) => c.items.length > 0);
 
     const { board: days, anytime } = buildBoard(allSpecials, meta, new Date());
@@ -375,6 +385,10 @@ async function inventoryAudit() {
       hidden: i.hidden === true,
       available: i.available !== false,
       stock: i.itemStock ? i.itemStock.quantity : null,
+      // Whether the website treats that count as a real limit, so a stale
+      // count can be told apart from one the cafe meant.
+      autoManage: i.autoManage === true,
+      stockLimit: stockLeft(i),
       categories: (i.categories?.elements || []).map((c) => c.name),
       labels: (i.tags?.elements || []).map((t) => t.name),
       counterOnly: isCounterOnly(i)

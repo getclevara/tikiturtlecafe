@@ -160,3 +160,45 @@ export function groupMinimum(group) {
   const clover = Number(group?.minRequired) || 0;
   return MEAT_GROUP.test(String(group?.name || '')) ? Math.max(1, clover) : clover;
 }
+
+// Quantity limits. The cafe makes a set number of some things (40 strawberry
+// tres leches, 20 vanilla) and the website must never sell past that.
+//
+// Clover keeps a stock count on an item, but that count alone cannot be the
+// switch. The register has been counting down every item it rings up for
+// years, so inventory is full of counts nobody meant as a limit: French
+// Fries sits at -103, the soft serve cup at -8457, and a few salads have
+// small positive leftovers (Chef's Salad 6) from some long-ago stock take.
+// Reading any count as a limit would sell out half the menu overnight.
+//
+// "Count is above zero" is not safe either: the moment a limited item sells
+// down to 0 it would stop being limited and go back to selling without end,
+// which is exactly the oversell this is here to stop.
+//
+// So a count only becomes a limit when the owner has said so, in one of two
+// ways, both of which stay put when the count hits zero:
+//
+//   1. Clover's own "auto-manage availability" switch on the item
+//      (autoManage in the API). With it on, Clover itself takes the item off
+//      the register at zero, so the counter and the website agree.
+//   2. The item sits in a Clover category named "Limited". Same trick as
+//      "Not Online": a category only groups and reports, so the register is
+//      untouched, and it is a switch the cafe already knows how to use.
+//
+// An item with no stock record at all is unlimited either way.
+const LIMITED_NAMES = ['limited', 'limited stock', 'stock limit', 'quantity limit'];
+
+export function isStockTracked(item) {
+  if (!item?.itemStock || !Number.isFinite(Number(item.itemStock.quantity))) return false;
+  if (item.autoManage === true) return true;
+  const names = (item.categories?.elements || []).map((c) => normalize(c?.name));
+  return names.some((n) => LIMITED_NAMES.includes(n));
+}
+
+// How many the website may still sell, or null when there is no limit.
+// Clover allows a decimal count (it is built for things sold by weight), so
+// round down: half a cake is not one more cake. Never below zero.
+export function stockLeft(item) {
+  if (!isStockTracked(item)) return null;
+  return Math.max(0, Math.floor(Number(item.itemStock.quantity)));
+}
