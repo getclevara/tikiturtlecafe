@@ -9,6 +9,10 @@
     "2026-12-24": "Christmas Eve",
     "2026-12-25": "Christmas"
   },
+  "dailyLimitsNote": "How many of an item the cafe made for one day, keyed by Hilo date and then Clover item id. Only today's entry is used; an item with no number today is unlimited. XXGJPGAS41NCG is Strawberry Tres Leches, RVSSKNP612YMJ is Vanilla Tres Leches.",
+  "dailyLimits": {
+    "2026-12-22": { "XXGJPGAS41NCG": 40, "RVSSKNP612YMJ": 20 }
+  },
   "dishes": {
     "Corn Chowder Bowl": { "image": "", "note": "" },
     "Street Taco's Plate": { "image": "", "note": "with rice & beans" },

@@ -27,15 +27,19 @@ import {
   hasToken,
   isSellable,
   isCounterOnly,
-  stockLeft,
   centsToDollars,
   cloverEnv,
   CloverError
 } from './_clover.js';
-import { publicPayConfig } from './_pay.js';
+import { publicPayConfig, payEnabled } from './_pay.js';
+import { stockToday, todaysCaps } from './_stock.js';
 import { groupMinimum } from './_clover.js';
 
 const CACHE_MS = 5 * 60 * 1000;
+// On a day with quantity limits the menu goes stale much faster: "Only 3
+// left" five minutes late is a promise the cafe cannot keep. The order
+// itself always counts fresh, so this only decides how current the page is.
+const STOCK_CACHE_MS = 60 * 1000;
 let cache = { at: 0, payload: null };
 
 // Clover categories we are willing to publish, mapped onto how the page reads.
@@ -102,10 +106,12 @@ export function itemTaxRate(item, defaultRate) {
   return Math.round((raw / RATE_SCALE) * 1e6) / 1e6;
 }
 
-async function liveMenu() {
+// `left` maps a capped item's id to how many can still be sold today (see
+// _stock.js). Anything not in it has no limit.
+async function liveMenu(left = new Map()) {
   const mId = merchantId();
   const [items, groups, taxes] = await Promise.all([
-    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CmodifierGroups%2Ctags%2CtaxRates%2CitemStock&limit=1000`),
+    cloverFetch(`/v3/merchants/${mId}/items?expand=categories%2CmodifierGroups%2Ctags%2CtaxRates&limit=1000`),
     cloverFetch(`/v3/merchants/${mId}/modifier_groups?expand=modifiers&limit=200`),
     cloverFetch(`/v3/merchants/${mId}/tax_rates?limit=100`)
   ]);
@@ -138,16 +144,16 @@ async function liveMenu() {
     if (!byBucket.has(spec.id)) {
       byBucket.set(spec.id, { id: spec.id, name: spec.name, blurb: spec.blurb, image: spec.image, items: [] });
     }
-    // A limited item that has sold down to nothing is sold out, whatever
-    // its Clover switch says. See stockLeft for which counts are limits.
-    const left = stockLeft(item);
+    // A capped item that has sold its day's count is sold out, whatever its
+    // Clover switch says.
+    const stockLeft = left.has(item.id) ? left.get(item.id) : null;
     byBucket.get(spec.id).items.push({
       id: item.id,
       name: item.name,
       description: item.alternateName || '',
       price: centsToDollars(item.price),
-      available: item.available !== false && (left === null || left > 0),
-      stockLeft: left,
+      available: item.available !== false && (stockLeft === null || stockLeft > 0),
+      stockLeft,
       counterOnly: isCounterOnly(item),
       taxRate: itemTaxRate(item, defaultTax),
       modifierGroups: (item.modifierGroups?.elements || []).map((g) => g.id).filter((id) => modifierGroups[id])
@@ -275,12 +281,25 @@ export default async function handler(req, res) {
       return res.status(200).json(await inventoryAudit());
     }
 
-    if (cache.payload && Date.now() - cache.at < CACHE_MS) {
+    const meta = await specialsMeta();
+    const capped = todaysCaps(meta.dailyLimits).size > 0;
+    if (cache.payload && Date.now() - cache.at < (capped ? STOCK_CACHE_MS : CACHE_MS)) {
       return res.status(200).json({ ...cache.payload, cached: true });
     }
 
-    const menu = hasToken() ? await liveMenu() : await fixtureMenu();
-    const meta = await specialsMeta();
+    // Today's sales against today's caps. If Clover's orders will not load,
+    // the menu still shows; the capped items just carry no count, and the
+    // order endpoint counts again for itself and refuses if it cannot.
+    let left = new Map();
+    if (hasToken() && capped) {
+      try {
+        left = await stockToday(merchantId(), meta.dailyLimits, { payEnabled: payEnabled() });
+      } catch (err) {
+        console.error('[stock] could not count today\'s sales for the menu', err?.message || err);
+      }
+    }
+
+    const menu = hasToken() ? await liveMenu(left) : await fixtureMenu();
 
     // Pull the specials out of the browsable menu and bind them to the days.
     const specialBucket = menu.categories.find((c) => c.id === 'daily-special');
@@ -293,9 +312,9 @@ export default async function handler(req, res) {
     // not something that sold out at lunch: inventory holds a hundred of them.
     // Clover's own hosted page drops them, so this does too. The day's plate
     // is the one place a sold out item still gets shown, because there the
-    // customer needs to be told the kitchen cannot make it today. A limited
-    // item that has sold down to nothing is the other: the cafe chose to
-    // count it, so it stays on the menu marked sold out rather than vanishing.
+    // customer needs to be told the kitchen cannot make it today. A capped
+    // item that has sold its day's count is the other: it is not retired,
+    // so it stays on the menu marked sold out rather than vanishing.
     const categories = menu.categories
       .filter((c) => c.id !== 'daily-special')
       .map((c) => ({ ...c, items: c.items.filter((i) => (i.available || i.stockLeft === 0) && !i.counterOnly) }))
@@ -385,10 +404,6 @@ async function inventoryAudit() {
       hidden: i.hidden === true,
       available: i.available !== false,
       stock: i.itemStock ? i.itemStock.quantity : null,
-      // Whether the website treats that count as a real limit, so a stale
-      // count can be told apart from one the cafe meant.
-      autoManage: i.autoManage === true,
-      stockLimit: stockLeft(i),
       categories: (i.categories?.elements || []).map((c) => c.name),
       labels: (i.tags?.elements || []).map((t) => t.name),
       counterOnly: isCounterOnly(i)

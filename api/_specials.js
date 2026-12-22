@@ -34,6 +34,17 @@ export function hiloToday(now = new Date()) {
 const isoDate = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+// Today's date in Hilo as "2026-12-22", the key data/specials.json uses.
+export const hiloDateKey = (now = new Date()) => isoDate(hiloToday(now));
+
+// Midnight in Hilo as epoch milliseconds, which is how Clover stamps an
+// order's createdTime. Hawaii keeps no daylight saving, so its midnight is
+// always 10:00 UTC on the same date.
+export function hiloMidnightMs(now = new Date()) {
+  const d = hiloToday(now);
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 10, 0, 0);
+}
+
 // Dish names get looked up across two systems that will never agree on
 // spacing or punctuation, so compare them stripped down to letters.
 export const dishKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -57,6 +68,10 @@ export async function specialsMeta() {
     // "Christmas". They drop off the board and the order form entirely, so
     // nobody can book a pickup the kitchen will not be there for.
     closedDates: data.closedDates && typeof data.closedDates === 'object' ? data.closedDates : {},
+    // How many of an item the cafe made for a given day, keyed by date and
+    // then Clover item id: "2026-12-22": { "XXGJPGAS41NCG": 40 }. Only
+    // today's entry is ever read. See _stock.js.
+    dailyLimits: data.dailyLimits && typeof data.dailyLimits === 'object' ? data.dailyLimits : {},
     photos,
     notes
   };
