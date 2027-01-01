@@ -169,6 +169,17 @@
             position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden;
         }
 
+        .hero-challenge {
+            display: inline-flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; justify-content: center;
+            margin: 1.4rem auto 0; padding: 0.6rem 1.1rem; border-radius: 999px;
+            background: rgba(18,12,8,0.78); border: 1.5px solid #ffc438; color: #fffaf0;
+            font-size: 0.95rem; font-weight: 600; text-decoration: none; backdrop-filter: blur(6px);
+            box-shadow: 0 10px 28px rgba(0,0,0,0.3); transition: transform .2s ease, background .2s ease;
+        }
+        .hero-challenge b { background: #ffc438; color: #120c08; border-radius: 999px; padding: 0.1rem 0.55rem; font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; }
+        .hero-challenge u { color: #ffc438; text-underline-offset: 3px; font-weight: 800; }
+        .hero-challenge:hover { transform: translateY(-2px); background: rgba(18,12,8,0.9); }
+        .hero-challenge:focus-visible { outline: 3px solid #ffc438; outline-offset: 3px; }
         .hero-doleline {
             margin-top: 1.6rem; color: var(--sunset-light);
             font-size: clamp(1rem, 2vw, 1.2rem); font-weight: 600; letter-spacing: 0.01em;
@@ -998,6 +1009,7 @@
                 </a>
                 <a href="#menu" class="btn btn-secondary">View Menu</a>
             </div>
+            <a class="hero-challenge" href="/burrito-challenge"><b>New</b> 2 lb Burrito Challenge &middot; every Thursday in January <span aria-hidden="true">&rarr;</span> <u>Sign up</u></a>
             <p class="hero-doleline">Home of Hilo&rsquo;s <strong>Dole Whip</strong> &middot; a new flavor every week</p>
             <div class="hero-hours">
                 <span class="dot"></span>
